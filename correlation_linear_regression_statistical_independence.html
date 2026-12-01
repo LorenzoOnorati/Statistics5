@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Correlation, Linear Regression &amp; Statistical Independence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- KaTeX for mathematical typesetting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script>
+    function renderMathInContainer(el) {
+      if (window.renderMathInElement && el) {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    }
+
+    function renderAllMath() {
+      renderMathInContainer(document.body);
+    }
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="renderAllMath()"></script>
+  <style>
+    body {
+      background-color: #ffffff;
+      color: #111827;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #ccc;
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #999;
+    }
+    canvas {
+      display: block;
+    }
+    .katex-display {
+      margin: 0.5em 0 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col custom-scroll selection:bg-neutral-200 selection:text-black">
+
+  <!-- Header -->
+  <header class="border-b border-neutral-200 bg-white/95 backdrop-blur sticky top-0 z-50 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="h-8 w-8 rounded border border-neutral-300 bg-neutral-100 flex items-center justify-center font-mono font-bold text-black text-base shadow-sm">
+        $r_{XY}$
+      </div>
+      <div>
+        <h1 class="text-lg font-semibold tracking-wide text-neutral-900">Correlation, Linear Regression &amp; Statistical Independence</h1>
+        <p class="text-xs text-neutral-500">OLS derivation of $(a, b)$, dual regression lines ($Y \mid X$ and $X \mid Y$), geometric mean identity, and independence proof</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-medium border border-neutral-300 bg-neutral-50 text-neutral-700">
+        Bivariate Statistics &bull; Scientific Lab
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Dataset Input, Regression Computations & Verification (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-6">
+
+      <!-- Card 1: Bivariate Dataset (X, Y) Editor -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-black"></span>
+            1. Bivariate Dataset $(x_i, y_i)_{i=1}^n$
+          </h2>
+          <span id="badgeSampleN" class="text-[11px] font-mono bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded text-neutral-800 font-semibold">
+            $n = 12$
+          </span>
+        </div>
+
+        <!-- Curated Dataset Presets -->
+        <div class="mb-3">
+          <span class="block text-xs text-neutral-500 mb-1.5">Curated bivariate datasets &amp; edge cases:</span>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-black font-bold bg-neutral-100 text-left transition" data-preset="positive">
+              1. Positive Linear ($r \approx +0.92$)
+            </button>
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-neutral-200 hover:border-black bg-neutral-50 text-left transition" data-preset="negative">
+              2. Negative Linear ($r \approx -0.88$)
+            </button>
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-neutral-200 hover:border-black bg-neutral-50 text-left transition" data-preset="uncorrelated_nonlinear">
+              3. Nonlinear $Y = X^2$ ($r = 0$)
+            </button>
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-neutral-200 hover:border-black bg-neutral-50 text-left transition" data-preset="collinear">
+              4. Exact Collinear ($r = +1.00$)
+            </button>
+          </div>
+        </div>
+
+        <p id="presetDescription" class="text-[11px] text-neutral-600 bg-neutral-50 border border-neutral-200 rounded-lg p-2.5 mb-3 leading-relaxed">
+          Loading dataset context...
+        </p>
+
+        <!-- Raw Pairs Input -->
+        <div class="mb-2">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="rawPairsInput" class="text-neutral-700 font-medium">Observations $x_i, y_i$ (one pair per line):</label>
+            <div class="flex items-center gap-1.5">
+              <button id="btnAddPoint" class="text-[11px] font-mono px-2 py-0.5 rounded border border-neutral-300 hover:border-black bg-white transition" title="Add a random point near the trend">
+                +1 Point
+              </button>
+              <button id="btnComputeRegression" class="text-[11px] font-mono px-2.5 py-0.5 rounded bg-black hover:bg-neutral-800 text-white transition">
+                Compute
+              </button>
+            </div>
+          </div>
+          <textarea id="rawPairsInput" rows="6" spellcheck="false"
+                    class="w-full bg-neutral-50 border border-neutral-300 text-neutral-900 rounded-lg p-2.5 text-xs font-mono focus:outline-none focus:border-black custom-scroll leading-relaxed"
+                    placeholder="x_i, y_i"></textarea>
+          <div id="inputErrorBox" class="hidden mt-2 p-2 rounded bg-neutral-100 border border-neutral-400 text-[11px] text-neutral-900 font-mono">
+          </div>
+        </div>
+        <p class="text-[11px] text-neutral-500">
+          Tip: Click anywhere on the scatter plot on the right to interactively add a new data point $(x_i, y_i)$.
+        </p>
+      </div>
+
+      <!-- Card 2: Both Regression Lines & Geometric Mean Verification -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase mb-3 flex items-center justify-between">
+          <span class="flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-black"></span>
+            2. Dual Regression Lines &amp; $r$ Identity
+          </span>
+          <span class="text-[10px] text-neutral-500 font-mono">OLS Exact</span>
+        </h2>
+
+        <div class="space-y-2.5 text-xs font-mono">
+          <!-- Sample Moments -->
+          <div class="p-2.5 rounded bg-neutral-50 border border-neutral-200 grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <span class="text-neutral-500 block">Means $(\bar{x}, \bar{y})$:</span>
+              <span id="valMeans" class="text-black font-semibold">-</span>
+            </div>
+            <div>
+              <span class="text-neutral-500 block">Sample SDs $(s_X, s_Y)$:</span>
+              <span id="valSDs" class="text-black font-semibold">-</span>
+            </div>
+            <div class="col-span-2 pt-1 border-t border-neutral-200 flex justify-between">
+              <span class="text-neutral-500">Sample Covariance $s_{XY}$:</span>
+              <span id="valCov" class="text-black font-semibold">-</span>
+            </div>
+          </div>
+
+          <!-- Regression Line 1: Y on X -->
+          <div class="p-2.5 rounded bg-neutral-100 border border-neutral-300">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-neutral-900 font-bold">Line 1: Regression of $Y$ on $X$ ($\hat{y} = a_{Y|X} + b_{Y|X} x$)</span>
+            </div>
+            <div class="text-black font-bold text-xs mb-1" id="eqYonX">-</div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span id="paramsYonX">a = -, b = -</span>
+              <span id="rssYonX">SSE_Y = -</span>
+            </div>
+          </div>
+
+          <!-- Regression Line 2: X on Y -->
+          <div class="p-2.5 rounded bg-neutral-50 border border-neutral-300">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-neutral-900 font-bold">Line 2: Regression of $X$ on $Y$ ($\hat{x} = a_{X|Y} + b_{X|Y} y$)</span>
+            </div>
+            <div class="text-black font-bold text-xs mb-1" id="eqXonY">-</div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span id="paramsXonY">a' = -, b' = -</span>
+              <span id="rssXonY">SSE_X = -</span>
+            </div>
+          </div>
+
+          <!-- Geometric Mean Verification Card -->
+          <div class="p-3 rounded-lg bg-neutral-100 border border-black space-y-1.5">
+            <div class="flex justify-between items-center">
+              <span class="text-neutral-800 font-bold">Pearson Correlation $r$:</span>
+              <span id="valPearsonR" class="text-black font-bold text-sm">-</span>
+            </div>
+            <div class="flex justify-between items-center text-[11px]">
+              <span class="text-neutral-700">Geometric Average $\operatorname{sgn}(b_{Y|X})\sqrt{b_{Y|X} \cdot b_{X|Y}}$:</span>
+              <span id="valGeomMean" class="text-black font-bold">-</span>
+            </div>
+            <div class="flex justify-between items-center text-[11px] pt-1 border-t border-neutral-300">
+              <span class="text-neutral-600">Coefficient of Determination $r^2 = b_{Y|X} \cdot b_{X|Y}$:</span>
+              <span id="valRSquared" class="text-black font-semibold">-</span>
+            </div>
+            <div class="flex justify-between items-center text-[10px] text-neutral-500">
+              <span>Numerical discrepancy $|r - \operatorname{sgn}(b_{Y|X})\sqrt{b_{Y|X}b_{X|Y}}|$:</span>
+              <span id="valVerifyDiff">-</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="geometryInsightBox" class="mt-3 p-2.5 rounded bg-neutral-50 border border-neutral-300 text-[11px] text-neutral-700 leading-relaxed">
+          Loading geometric interpretation...
+        </div>
+      </div>
+
+      <!-- Card 3: Point-by-Point Residual Table -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase mb-2 flex items-center gap-2">
+          <span class="h-2 w-2 rounded-full bg-black"></span>
+          3. Observations, Fitted Values &amp; Residuals
+        </h2>
+        <p class="text-[11px] text-neutral-500 mb-2.5">
+          Vertical residuals $e_{Y,i} = y_i - \hat{y}_i$ (minimized by $Y \mid X$) vs horizontal residuals $e_{X,i} = x_i - \hat{x}_i$ (minimized by $X \mid Y$).
+        </p>
+        <div class="overflow-x-auto max-h-56 custom-scroll">
+          <table class="w-full text-left font-mono text-[11px] border-collapse">
+            <thead class="sticky top-0 bg-neutral-50 z-10">
+              <tr class="border-b border-neutral-300 text-neutral-600">
+                <th class="py-1.5 px-2">$i$</th>
+                <th class="py-1.5 px-2">$x_i$</th>
+                <th class="py-1.5 px-2">$y_i$</th>
+                <th class="py-1.5 px-2">$\hat{y}_i$</th>
+                <th class="py-1.5 px-2">$e_{Y,i}$</th>
+                <th class="py-1.5 px-2">$\hat{x}_i$</th>
+                <th class="py-1.5 px-2">$e_{X,i}$</th>
+              </tr>
+            </thead>
+            <tbody id="residualsTableBody" class="divide-y divide-neutral-200 text-neutral-800">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Interactive Regression Canvas & Complete Mathematical Proofs (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-6">
+
+      <!-- Interactive Scatter & Dual Regression Lines Canvas -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+              Interactive Scatter Plot &amp; Dual Regression Lines
+            </h2>
+            <p class="text-xs text-neutral-500">
+              Comparing $\hat{y} = a_{Y|X} + b_{Y|X}x$ (minimizes vertical distances) and $\hat{x} = a_{X|Y} + b_{X|Y}y$ (minimizes horizontal distances)
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border border-neutral-200 bg-neutral-50">
+              <input type="checkbox" id="chkShowVertRes" checked class="accent-black">
+              <span>Vertical $e_{Y,i}$</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border border-neutral-200 bg-neutral-50">
+              <input type="checkbox" id="chkShowHorizRes" class="accent-black">
+              <span>Horizontal $e_{X,i}$</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="relative w-full aspect-[16/10] bg-white rounded-lg border border-neutral-300 overflow-hidden cursor-crosshair">
+          <canvas id="regressionCanvas" class="w-full h-full"></canvas>
+        </div>
+
+        <div class="mt-2.5 flex flex-wrap justify-between items-center gap-2 text-[11px] text-neutral-600 font-mono">
+          <div class="flex items-center gap-4">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 bg-black"></span> $Y$ on $X$ ($\hat{y} = a + bx$)
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 border-t-2 border-dashed border-neutral-500"></span> $X$ on $Y$ ($\hat{x} = a' + b'y$)
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rotate-45 border border-black bg-white inline-block"></span> Centroid $(\bar{x}, \bar{y})$
+            </span>
+          </div>
+          <span id="canvasCoordsReadout" class="text-neutral-500">Click plot to add point</span>
+        </div>
+      </div>
+
+      <!-- Theoretical Derivation 1: Solving the OLS Regression Problem for a and b -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm space-y-4">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+          1. Analytical Solution of the OLS Regression Problem for $(a, b)$
+        </h2>
+
+        <div class="text-xs leading-relaxed text-neutral-700 space-y-3">
+          <p>
+            Given $n$ paired observations $\{(x_i, y_i)\}_{i=1}^n$ with $s_X^2 > 0$, we seek the affine predictor $\hat{y}_i = a + b x_i$ that minimizes the <strong>Residual Sum of Squares (SSE)</strong>:
+          </p>
+          <div class="p-2.5 bg-neutral-50 border border-neutral-200 rounded text-center">
+            $$S(a, b) = \sum_{i=1}^n (y_i - \hat{y}_i)^2 = \sum_{i=1}^n (y_i - a - b x_i)^2$$
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200">
+              <h3 class="font-bold text-black mb-1.5">Step 1: First-Order Normal Equations</h3>
+              <p class="text-neutral-600 mb-1.5">
+                Setting the partial derivatives $\frac{\partial S}{\partial a} = 0$ and $\frac{\partial S}{\partial b} = 0$ yields:
+              </p>
+              <div class="p-2 bg-white border border-neutral-300 rounded text-center text-[11px]">
+                $$\begin{aligned}
+                \frac{\partial S}{\partial a} &= -2\sum_{i=1}^n (y_i - a - b x_i) = 0 \implies a = \bar{y} - b\bar{x} \\[4pt]
+                \frac{\partial S}{\partial b} &= -2\sum_{i=1}^n x_i(y_i - a - b x_i) = 0
+                \end{aligned}$$
+              </div>
+              <p class="text-neutral-600 mt-1.5">
+                Notice that $a = \bar{y} - b\bar{x}$ guarantees that the regression line always passes through the sample centroid $(\bar{x}, \bar{y})$.
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200">
+              <h3 class="font-bold text-black mb-1.5">Step 2: Closed-Form Slope &amp; Hessian Check</h3>
+              <p class="text-neutral-600 mb-1.5">
+                Substituting $a = \bar{y} - b\bar{x}$ into the second normal equation isolates $b$:
+              </p>
+              <div class="p-2 bg-white border border-neutral-300 rounded text-center text-[11px]">
+                $$\begin{aligned}
+                \sum_{i=1}^n x_i\big((y_i - \bar{y}) - b(x_i - \bar{x})\big) &= 0 \\[4pt]
+                b_{Y|X} = \frac{\sum_{i=1}^n (x_i - \bar{x})(y_i - \bar{y})}{\sum_{i=1}^n (x_i - \bar{x})^2} &= \frac{s_{XY}}{s_X^2} = r \frac{s_Y}{s_X}
+                \end{aligned}$$
+              </div>
+              <p class="text-neutral-600 mt-1.5">
+                Since the Hessian matrix $H(a,b)$ has $\frac{\partial^2 S}{\partial a^2} = 2n > 0$ and $\det H = 4n\sum(x_i - \bar{x})^2 > 0$, $(a, b)$ is the unique global minimizer.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Theoretical Derivation 2: Relationship Between Correlation and Dual Regressions -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+          2. Correlation $r$ &amp; Geometric Average of Regression Slopes
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed text-neutral-700">
+          <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200">
+            <h3 class="font-bold text-black mb-1.5 flex items-center gap-2">
+              <span class="w-1.5 h-1.5 bg-black rounded-full"></span>
+              Pearson Correlation &amp; Standardized Slope
+            </h3>
+            <p class="text-neutral-600 mb-1.5">
+              Pearson's correlation coefficient normalizes covariance by the product of standard deviations:
+            </p>
+            <div class="p-2 bg-white border border-neutral-300 rounded text-center mb-1.5">
+              $$r = \frac{s_{XY}}{s_X s_Y} = \frac{1}{n-1}\sum_{i=1}^n \left(\frac{x_i - \bar{x}}{s_X}\right)\left(\frac{y_i - \bar{y}}{s_Y}\right) \in [-1, 1]$$
+            </div>
+            <p class="text-neutral-600">
+              In standardized $z$-scores, the regression equation is $\widehat{z}_{Y,i} = r \, z_{X,i}$. Therefore, the Pearson correlation coefficient $r$ is the slope of the standardized regression line (with $|r| \le 1$ by the Cauchy–Schwarz inequality), not necessarily an exact relationship between each pair of observed standardized values.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200">
+            <h3 class="font-bold text-black mb-1.5 flex items-center gap-2">
+              <span class="w-1.5 h-1.5 bg-neutral-500 rounded-full"></span>
+              Geometric Mean of $b_{Y|X}$ and $b_{X|Y}$
+            </h3>
+            <p class="text-neutral-600 mb-1.5">
+              Swapping the roles of predictor and response gives the regression of $X$ on $Y$ ($\hat{x} = a_{X|Y} + b_{X|Y} y$):
+            </p>
+            <div class="p-2 bg-white border border-neutral-300 rounded text-center mb-1.5">
+              $$b_{Y|X} = \frac{s_{XY}}{s_X^2} = r\frac{s_Y}{s_X}, \qquad b_{X|Y} = \frac{s_{XY}}{s_Y^2} = r\frac{s_X}{s_Y}$$
+            </div>
+            <p class="text-neutral-600">
+              Multiplying both slopes cancels $s_X$ and $s_Y$:
+              $$b_{Y|X} \cdot b_{X|Y} = \left(r\frac{s_Y}{s_X}\right)\left(r\frac{s_X}{s_Y}\right) = r^2 \implies r = \operatorname{sgn}(s_{XY})\sqrt{b_{Y|X}\,b_{X|Y}}$$
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Theoretical Derivation 3: Proof that Independence Implies Uncorrelation -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+          3. Formal Proof: Statistical Independence Implies Uncorrelation
+        </h2>
+
+        <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200 text-xs leading-relaxed text-neutral-700 space-y-2.5">
+          <p>
+            <strong>Theorem:</strong> Let $X$ and $Y$ be real-valued random variables defined on a common probability space $(\Omega, \mathcal{F}, P)$ with finite second moments ($\mathbb{E}[X^2] &lt; \infty$, $\mathbb{E}[Y^2] &lt; \infty$) and positive variances ($\sigma_X &gt; 0, \sigma_Y &gt; 0$). If $X$ and $Y$ are statistically independent ($X \perp\!\!\!\perp Y$), then $\operatorname{Cov}(X, Y) = 0$ and $\rho_{XY} = 0$.
+          </p>
+          <div class="p-2.5 bg-white border border-neutral-300 rounded space-y-1.5 text-[11px]">
+            <div>
+              <strong>Proof:</strong> By independence, the joint probability distribution factorizes into the product of the marginals ($f_{X,Y}(x, y) = f_X(x) f_Y(y)$ in the continuous case, or $P(X=x, Y=y) = P(X=x)P(Y=y)$ in the discrete case). By Fubini's theorem (or linearity of finite sums), the expectation of the product factorizes:
+              $$\mathbb{E}[XY] = \iint_{\mathbb{R}^2} x y \, f_{X,Y}(x, y)\,dx\,dy = \left(\int_{\mathbb{R}} x \, f_X(x)\,dx\right)\left(\int_{\mathbb{R}} y \, f_Y(y)\,dy\right) = \mathbb{E}[X]\,\mathbb{E}[Y]$$
+            </div>
+            <div>
+              Substituting this factorization into the definition of covariance yields:
+              $$\operatorname{Cov}(X, Y) = \mathbb{E}\big[(X - \mathbb{E}[X])(Y - \mathbb{E}[Y])\big] = \mathbb{E}[XY] - \mathbb{E}[X]\,\mathbb{E}[Y] = 0$$
+            </div>
+            <div>
+              Dividing by $\sigma_X \sigma_Y &gt; 0$, the Pearson correlation coefficient vanishes:
+              $$\rho_{XY} = \frac{\operatorname{Cov}(X, Y)}{\sigma_X \sigma_Y} = 0$$
+            </div>
+          </div>
+          <p class="text-neutral-600">
+            <strong>Converse Warning (Uncorrelated $\not\implies$ Independent):</strong> Vanishing correlation only rules out <em>linear</em> association. For example, in <strong>Preset 3</strong> where $X$ is symmetric around $0$ and $Y = X^2$, we have $\mathbb{E}[XY] = \mathbb{E}[X^3] = 0$ and $\mathbb{E}[X] = 0 \implies \rho_{XY} = 0$, even though $Y$ is deterministically dependent on $X$.
+          </p>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-neutral-200 py-4 px-6 text-center text-xs text-neutral-500 font-mono bg-white">
+    Bivariate Statistics Lab &bull; Correlation, Ordinary Least Squares Regression &amp; Independence
+  </footer>
+
+  <!-- Script Logic -->
+  <script>
+    /* -------------------------------------------------------------
+       1. Curated Bivariate Datasets
+       ------------------------------------------------------------- */
+    const DATASET_PRESETS = {
+      positive: {
+        description: "<strong>Positive Linear Association:</strong> As $X$ increases, $Y$ rises linearly with moderate scatter ($r > 0$). Both regression lines have positive slopes, and their acute angle reflects strong linear alignment.",
+        pairs: [
+          [1.0, 2.3], [1.8, 3.1], [2.4, 4.2], [3.0, 4.0],
+          [3.6, 5.4], [4.2, 5.8], [4.9, 6.7], [5.5, 7.1],
+          [6.1, 8.3], [6.8, 8.0], [7.4, 9.4], [8.2, 10.1]
+        ]
+      },
+      negative: {
+        description: "<strong>Negative Linear Association:</strong> Higher values of $X$ correspond to lower values of $Y$ ($r < 0$). Both $b_{Y|X}$ and $b_{X|Y}$ are negative, so their geometric average takes the negative sign $\\operatorname{sgn}(s_{XY}) = -1$.",
+        pairs: [
+          [1.2, 9.5], [2.0, 8.9], [2.7, 7.8], [3.3, 8.1],
+          [4.0, 6.6], [4.8, 6.1], [5.4, 5.2], [6.2, 4.7],
+          [6.9, 3.5], [7.6, 3.8], [8.3, 2.4], [9.0, 1.9]
+        ]
+      },
+      uncorrelated_nonlinear: {
+        description: "<strong>Uncorrelated but Dependent ($Y = X^2$, $r = 0$):</strong> Symmetric points around $x = 0$ satisfy $y_i = x_i^2$. Here $s_{XY} = 0 \\implies r = 0$, so both regression lines become horizontal/vertical orthogonal lines ($b_{Y|X} = b_{X|Y} = 0$) despite exact functional dependence.",
+        pairs: [
+          [-3.0, 9.0], [-2.5, 6.25], [-2.0, 4.0], [-1.5, 2.25],
+          [-1.0, 1.0], [-0.5, 0.25], [0.5, 0.25], [1.0, 1.0],
+          [1.5, 2.25], [2.0, 4.0], [2.5, 6.25], [3.0, 9.0]
+        ]
+      },
+      collinear: {
+        description: "<strong>Perfect Collinearity ($r = +1.00$):</strong> All points lie exactly on $y = 1.5x + 1.0$. Consequently, $b_{Y|X} = 1.5$, $b_{X|Y} = 1/1.5 = 0.6667$, their product is $b_{Y|X}b_{X|Y} = 1$, and the two regression lines coincide geometrically.",
+        pairs: [
+          [1.0, 2.5], [2.0, 4.0], [3.0, 5.5], [4.0, 7.0],
+          [5.0, 8.5], [6.0, 10.0], [7.0, 11.5], [8.0, 13.0]
+        ]
+      }
+    };
+
+    /* -------------------------------------------------------------
+       2. Application State & OLS Computation Engine
+       ------------------------------------------------------------- */
+    let currentStats = null;
+    let lastPlotTransform = null;
+
+    const rawPairsInput = document.getElementById("rawPairsInput");
+    const inputErrorBox = document.getElementById("inputErrorBox");
+    const badgeSampleN = document.getElementById("badgeSampleN");
+    const presetDescription = document.getElementById("presetDescription");
+    const chkShowVertRes = document.getElementById("chkShowVertRes");
+    const chkShowHorizRes = document.getElementById("chkShowHorizRes");
+
+    function parsePairs(text) {
+      const lines = text.split(/\r?\n/);
+      const points = [];
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const parts = trimmed.split(/[,;\s\t]+/).filter(Boolean);
+        if (parts.length < 2) {
+          return { error: `Line ${i + 1}: expected two numeric values "(x_i, y_i)", got "${trimmed}".` };
+        }
+        const x = Number(parts[0]);
+        const y = Number(parts[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          return { error: `Line ${i + 1}: non-numeric coordinates "${parts[0]}", "${parts[1]}".` };
+        }
+        points.push({ x, y });
+      }
+      if (points.length < 2) {
+        return { error: "At least 2 bivariate observations (x_i, y_i) are required." };
+      }
+      return { error: null, points };
+    }
+
+    function computeBivariateRegression(points) {
+      const n = points.length;
+      let sumX = 0, sumY = 0;
+      for (const p of points) {
+        sumX += p.x;
+        sumY += p.y;
+      }
+      const meanX = sumX / n;
+      const meanY = sumY / n;
+
+      let sxx = 0, syy = 0, sxy = 0;
+      for (const p of points) {
+        const dx = p.x - meanX;
+        const dy = p.y - meanY;
+        sxx += dx * dx;
+        syy += dy * dy;
+        sxy += dx * dy;
+      }
+
+      if (sxx <= 1e-14 || syy <= 1e-14) {
+        return { error: "Degenerate dataset: variance of X or Y is zero (all X or all Y values are identical)." };
+      }
+
+      const varX = sxx / (n - 1);
+      const varY = syy / (n - 1);
+      const sdX = Math.sqrt(varX);
+      const sdY = Math.sqrt(varY);
+      const covXY = sxy / (n - 1);
+
+      // Regression 1: Y on X -> y_hat = aYonX + bYonX * x
+      const bYonX = sxy / sxx;
+      const aYonX = meanY - bYonX * meanX;
+
+      // Regression 2: X on Y -> x_hat = aXonY + bXonY * y
+      const bXonY = sxy / syy;
+      const aXonY = meanX - bXonY * meanY;
+
+      // Pearson correlation and geometric average verification
+      const r = sxy / Math.sqrt(sxx * syy);
+      const sign = Math.abs(sxy) < 1e-14 ? 0 : (sxy > 0 ? 1 : -1);
+      const prodSlopes = Math.max(0, bYonX * bXonY);
+      const geomMean = sign * Math.sqrt(prodSlopes);
+      const rSquared = r * r;
+      const verifyDiff = Math.abs(r - geomMean);
+
+      // Residuals and Sum of Squared Errors
+      let sseY = 0, sseX = 0;
+      const rows = points.map((p, idx) => {
+        const yHat = aYonX + bYonX * p.x;
+        const eY = p.y - yHat;
+        const xHat = aXonY + bXonY * p.y;
+        const eX = p.x - xHat;
+        sseY += eY * eY;
+        sseX += eX * eX;
+        return { idx: idx + 1, x: p.x, y: p.y, yHat, eY, xHat, eX };
+      });
+
+      return {
+        error: null,
+        n,
+        points,
+        rows,
+        meanX,
+        meanY,
+        sdX,
+        sdY,
+        covXY,
+        aYonX,
+        bYonX,
+        aXonY,
+        bXonY,
+        r,
+        geomMean,
+        rSquared,
+        verifyDiff,
+        sseY,
+        sseX
+      };
+    }
+
+    /* -------------------------------------------------------------
+       3. UI Updates & Residual Table
+       ------------------------------------------------------------- */
+    function formatSignedConst(val) {
+      return val >= 0 ? `+ ${val.toFixed(4)}` : `- ${Math.abs(val).toFixed(4)}`;
+    }
+
+    function updateMetricsUI(stats) {
+      badgeSampleN.textContent = `n = ${stats.n}`;
+      document.getElementById("valMeans").textContent = `(${stats.meanX.toFixed(3)}, ${stats.meanY.toFixed(3)})`;
+      document.getElementById("valSDs").textContent = `(${stats.sdX.toFixed(3)}, ${stats.sdY.toFixed(3)})`;
+      document.getElementById("valCov").textContent = stats.covXY.toFixed(4);
+
+      // Line 1: Y on X
+      document.getElementById("eqYonX").textContent = `ŷ = ${stats.aYonX.toFixed(4)} ${formatSignedConst(stats.bYonX)} x`;
+      document.getElementById("paramsYonX").textContent = `a = ${stats.aYonX.toFixed(4)},  b = ${stats.bYonX.toFixed(4)}`;
+      document.getElementById("rssYonX").textContent = `SSE_Y = ${stats.sseY.toFixed(4)}`;
+
+      // Line 2: X on Y
+      document.getElementById("eqXonY").textContent = `x̂ = ${stats.aXonY.toFixed(4)} ${formatSignedConst(stats.bXonY)} y`;
+      document.getElementById("paramsXonY").textContent = `a' = ${stats.aXonY.toFixed(4)},  b' = ${stats.bXonY.toFixed(4)}`;
+      document.getElementById("rssXonY").textContent = `SSE_X = ${stats.sseX.toFixed(4)}`;
+
+      // Verification
+      document.getElementById("valPearsonR").textContent = stats.r.toFixed(6);
+      document.getElementById("valGeomMean").textContent = stats.geomMean.toFixed(6);
+      document.getElementById("valRSquared").textContent = `${stats.rSquared.toFixed(6)}  (b·b' = ${(stats.bYonX * stats.bXonY).toFixed(6)})`;
+      document.getElementById("valVerifyDiff").textContent = stats.verifyDiff.toExponential(2);
+
+      // Geometric insight
+      const box = document.getElementById("geometryInsightBox");
+      if (Math.abs(stats.r) < 1e-4) {
+        box.innerHTML = `<strong>Orthogonal Regression Lines ($r \\approx 0$):</strong> Because $b_{Y|X} \\approx 0$ and $b_{X|Y} \\approx 0$, $\\hat{y} = \\bar{y}$ is horizontal while $\\hat{x} = \\bar{x}$ is vertical—the two lines intersect at $90^\\circ$ at the centroid $(\\bar{x}, \\bar{y})$.`;
+      } else if (Math.abs(stats.r) > 0.9999) {
+        box.innerHTML = `<strong>Coincident Regression Lines ($|r| = 1$):</strong> Since $b_{X|Y} = 1 / b_{Y|X}$, solving $\\hat{x} = a' + b'y$ for $y$ recovers $\\hat{y} = a + bx$ identically; both lines collapse onto a single line.`;
+      } else {
+        box.innerHTML = `<strong>Angle Between Regression Lines:</strong> Because $|r| = ${Math.abs(stats.r).toFixed(3)} < 1$, the slope of $X$ on $Y$ plotted in $(x, y)$ coordinates ($1/b_{X|Y} = ${(1 / stats.bXonY).toFixed(3)}$) is steeper in magnitude than $b_{Y|X} = ${stats.bYonX.toFixed(3)}$, creating a scissor angle around $(\\bar{x}, \\bar{y})$.`;
+      }
+      renderMathInContainer(box);
+    }
+
+    function updateResidualsTable(stats) {
+      const tbody = document.getElementById("residualsTableBody");
+      tbody.innerHTML = "";
+      stats.rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-neutral-50";
+        tr.innerHTML = `
+          <td class="py-1 px-2 text-neutral-500">${row.idx}</td>
+          <td class="py-1 px-2 font-medium">${row.x.toFixed(2)}</td>
+          <td class="py-1 px-2 font-medium">${row.y.toFixed(2)}</td>
+          <td class="py-1 px-2 text-neutral-600">${row.yHat.toFixed(2)}</td>
+          <td class="py-1 px-2 text-black">${row.eY >= 0 ? "+" : ""}${row.eY.toFixed(2)}</td>
+          <td class="py-1 px-2 text-neutral-600">${row.xHat.toFixed(2)}</td>
+          <td class="py-1 px-2 text-neutral-700">${row.eX >= 0 ? "+" : ""}${row.eX.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    /* -------------------------------------------------------------
+       4. Interactive Scatter & Dual Regression Lines Canvas
+       ------------------------------------------------------------- */
+    function drawRegressionCanvas(stats) {
+      const canvas = document.getElementById("regressionCanvas");
+      const ctx = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const width = rect.width;
+      const height = rect.height;
+      const pad = { top: 26, right: 28, bottom: 36, left: 48 };
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      // Compute balanced plot bounds
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      stats.points.forEach((p) => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+      const spanX = Math.max(1.0, maxX - minX);
+      const spanY = Math.max(1.0, maxY - minY);
+      const xMin = minX - 0.18 * spanX;
+      const xMax = maxX + 0.18 * spanX;
+      const yMin = minY - 0.18 * spanY;
+      const yMax = maxY + 0.18 * spanY;
+
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const mapX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const mapY = (y) => height - pad.bottom - ((y - yMin) / (yMax - yMin)) * plotH;
+      const unmapX = (px) => xMin + ((px - pad.left) / plotW) * (xMax - xMin);
+      const unmapY = (py) => yMin + ((height - pad.bottom - py) / plotH) * (yMax - yMin);
+
+      lastPlotTransform = { pad, width, height, unmapX, unmapY };
+
+      // Grid lines
+      ctx.strokeStyle = "#f3f4f6";
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 5; g++) {
+        const gx = xMin + (g / 5) * (xMax - xMin);
+        const px = mapX(gx);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, height - pad.bottom);
+        ctx.stroke();
+
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(gx.toFixed(1), px, height - pad.bottom + 15);
+
+        const gy = yMin + (g / 5) * (yMax - yMin);
+        const py = mapY(gy);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(width - pad.right, py);
+        ctx.stroke();
+
+        ctx.textAlign = "right";
+        ctx.fillText(gy.toFixed(1), pad.left - 7, py + 3);
+      }
+
+      // Zero axes if inside viewport
+      ctx.strokeStyle = "#e5e7eb";
+      ctx.lineWidth = 1.2;
+      if (xMin < 0 && xMax > 0) {
+        ctx.beginPath();
+        ctx.moveTo(mapX(0), pad.top);
+        ctx.lineTo(mapX(0), height - pad.bottom);
+        ctx.stroke();
+      }
+      if (yMin < 0 && yMax > 0) {
+        ctx.beginPath();
+        ctx.moveTo(pad.left, mapY(0));
+        ctx.lineTo(width - pad.right, mapY(0));
+        ctx.stroke();
+      }
+
+      // Clip inside plot area for lines and residuals
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Optional Vertical Residuals: (x_i, y_i) to (x_i, yHat_i)
+      if (chkShowVertRes.checked) {
+        ctx.strokeStyle = "rgba(17, 24, 39, 0.35)";
+        ctx.lineWidth = 1.1;
+        stats.rows.forEach((r) => {
+          ctx.beginPath();
+          ctx.moveTo(mapX(r.x), mapY(r.y));
+          ctx.lineTo(mapX(r.x), mapY(r.yHat));
+          ctx.stroke();
+        });
+      }
+
+      // Optional Horizontal Residuals: (x_i, y_i) to (xHat_i, y_i)
+      if (chkShowHorizRes.checked) {
+        ctx.strokeStyle = "rgba(107, 114, 128, 0.5)";
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([2, 2]);
+        stats.rows.forEach((r) => {
+          ctx.beginPath();
+          ctx.moveTo(mapX(r.x), mapY(r.y));
+          ctx.lineTo(mapX(r.xHat), mapY(r.y));
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      }
+
+      // Line 2: Regression of X on Y -> x = aXonY + bXonY * y (drawn across [yMin, yMax])
+      ctx.strokeStyle = "#6b7280";
+      ctx.lineWidth = 1.9;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(mapX(stats.aXonY + stats.bXonY * yMin), mapY(yMin));
+      ctx.lineTo(mapX(stats.aXonY + stats.bXonY * yMax), mapY(yMax));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Line 1: Regression of Y on X -> y = aYonX + bYonX * x (drawn across [xMin, xMax])
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(mapX(xMin), mapY(stats.aYonX + stats.bYonX * xMin));
+      ctx.lineTo(mapX(xMax), mapY(stats.aYonX + stats.bYonX * xMax));
+      ctx.stroke();
+
+      // Data Points (x_i, y_i)
+      stats.points.forEach((p) => {
+        const px = mapX(p.x);
+        const py = mapY(p.y);
+        ctx.fillStyle = "#111827";
+        ctx.beginPath();
+        ctx.arc(px, py, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      });
+
+      // Centroid Marker (meanX, meanY) as a crisp diamond
+      const cx = mapX(stats.meanX);
+      const cy = mapY(stats.meanY);
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 6);
+      ctx.lineTo(cx + 6, cy);
+      ctx.lineTo(cx, cy + 6);
+      ctx.lineTo(cx - 6, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Outer Frame Axes
+      ctx.strokeStyle = "#1f2937";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, height - pad.bottom);
+      ctx.lineTo(width - pad.right, height - pad.bottom);
+      ctx.stroke();
+
+      // Top Summary Badge inside Canvas
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        `r = ${stats.r.toFixed(4)}  |  b_{Y|X} = ${stats.bYonX.toFixed(3)}  |  b_{X|Y} = ${stats.bXonY.toFixed(3)}  |  Centroid = (${stats.meanX.toFixed(2)}, ${stats.meanY.toFixed(2)})`,
+        pad.left + 8,
+        pad.top + 14
+      );
+    }
+
+    /* -------------------------------------------------------------
+       5. Pipeline Runner & Interactive Event Listeners
+       ------------------------------------------------------------- */
+    function runPipeline() {
+      const parsed = parsePairs(rawPairsInput.value);
+      if (parsed.error) {
+        inputErrorBox.textContent = parsed.error;
+        inputErrorBox.classList.remove("hidden");
+        return;
+      }
+      const stats = computeBivariateRegression(parsed.points);
+      if (stats.error) {
+        inputErrorBox.textContent = stats.error;
+        inputErrorBox.classList.remove("hidden");
+        return;
+      }
+      inputErrorBox.classList.add("hidden");
+      currentStats = stats;
+
+      updateMetricsUI(stats);
+      updateResidualsTable(stats);
+      drawRegressionCanvas(stats);
+    }
+
+    function loadPreset(key) {
+      const preset = DATASET_PRESETS[key];
+      if (!preset) return;
+      rawPairsInput.value = preset.pairs.map((p) => `${p[0].toFixed(2)}, ${p[1].toFixed(2)}`).join("\n");
+      presetDescription.innerHTML = preset.description;
+      renderMathInContainer(presetDescription);
+      runPipeline();
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => {
+          b.classList.remove("border-black", "font-bold", "bg-neutral-100");
+          b.classList.add("border-neutral-200", "bg-neutral-50");
+        });
+        btn.classList.remove("border-neutral-200", "bg-neutral-50");
+        btn.classList.add("border-black", "font-bold", "bg-neutral-100");
+        loadPreset(btn.getAttribute("data-preset"));
+      });
+    });
+
+    document.getElementById("btnComputeRegression").addEventListener("click", () => {
+      presetDescription.innerHTML = "<strong>Custom Dataset:</strong> Computing ordinary least squares lines $\\hat{y} = a_{Y|X} + b_{Y|X}x$ and $\\hat{x} = a_{X|Y} + b_{X|Y}y$ directly from user coordinates.";
+      renderMathInContainer(presetDescription);
+      runPipeline();
+    });
+
+    document.getElementById("btnAddPoint").addEventListener("click", () => {
+      if (!currentStats) return;
+      const randX = +(currentStats.meanX + (Math.random() - 0.5) * 3.0 * currentStats.sdX).toFixed(2);
+      const predY = currentStats.aYonX + currentStats.bYonX * randX;
+      const noise = (Math.random() - 0.5) * 1.4 * currentStats.sdY;
+      const randY = +(predY + noise).toFixed(2);
+      const trimmed = rawPairsInput.value.trim();
+      rawPairsInput.value = trimmed ? `${trimmed}\n${randX.toFixed(2)}, ${randY.toFixed(2)}` : `${randX.toFixed(2)}, ${randY.toFixed(2)}`;
+      runPipeline();
+    });
+
+    chkShowVertRes.addEventListener("change", () => {
+      if (currentStats) drawRegressionCanvas(currentStats);
+    });
+
+    chkShowHorizRes.addEventListener("change", () => {
+      if (currentStats) drawRegressionCanvas(currentStats);
+    });
+
+    // Click on scatter canvas to add observation (x_i, y_i)
+    const regressionCanvas = document.getElementById("regressionCanvas");
+    const canvasCoordsReadout = document.getElementById("canvasCoordsReadout");
+
+    regressionCanvas.addEventListener("mousemove", (e) => {
+      if (!lastPlotTransform) return;
+      const rect = regressionCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const xVal = lastPlotTransform.unmapX(px);
+      const yVal = lastPlotTransform.unmapY(py);
+      canvasCoordsReadout.textContent = `Cursor: (${xVal.toFixed(2)}, ${yVal.toFixed(2)}) — click to add`;
+    });
+
+    regressionCanvas.addEventListener("mouseleave", () => {
+      canvasCoordsReadout.textContent = "Click plot to add point";
+    });
+
+    regressionCanvas.addEventListener("click", (e) => {
+      if (!lastPlotTransform) return;
+      const rect = regressionCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const { pad, width, height, unmapX, unmapY } = lastPlotTransform;
+      if (px < pad.left || px > width - pad.right || py < pad.top || py > height - pad.bottom) return;
+
+      const xVal = unmapX(px).toFixed(2);
+      const yVal = unmapY(py).toFixed(2);
+      const trimmed = rawPairsInput.value.trim();
+      rawPairsInput.value = trimmed ? `${trimmed}\n${xVal}, ${yVal}` : `${xVal}, ${yVal}`;
+      runPipeline();
+    });
+
+    window.addEventListener("resize", () => {
+      if (currentStats) drawRegressionCanvas(currentStats);
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      loadPreset("positive");
+      renderAllMath();
+    });
+  </script>
+</body>
+</html>
