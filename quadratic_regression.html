@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quadratic Regression &amp; Coefficient of Determination R²</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- KaTeX for mathematical typesetting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script>
+    function renderMathInContainer(el) {
+      if (window.renderMathInElement && el) {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    }
+
+    function renderAllMath() {
+      renderMathInContainer(document.body);
+    }
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="renderAllMath()"></script>
+  <style>
+    body {
+      background-color: #ffffff;
+      color: #111827;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #ccc;
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #999;
+    }
+    canvas {
+      display: block;
+    }
+    .katex-display {
+      margin: 0.5em 0 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col custom-scroll selection:bg-neutral-200 selection:text-black">
+
+  <!-- Header -->
+  <header class="border-b border-neutral-200 bg-white/95 backdrop-blur sticky top-0 z-50 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="h-8 w-8 rounded border border-neutral-300 bg-neutral-100 flex items-center justify-center font-mono font-bold text-black text-base shadow-sm">
+        $R^2$
+      </div>
+      <div>
+        <h1 class="text-lg font-semibold tracking-wide text-neutral-900">Quadratic Regression (Parabola) &amp; Coefficient of Determination $R^2$</h1>
+        <p class="text-xs text-neutral-500">OLS parabolic fit $\hat{y} = a + bx + cx^2$, variance decomposition, and exact comparison between $R^2$ and $r_{XY}^2$</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-medium border border-neutral-300 bg-neutral-50 text-neutral-700">
+        Polynomial OLS &bull; Scientific Lab
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Dataset Editor, Parabolic OLS & R^2 vs r^2 Diagnostics (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-6">
+
+      <!-- Card 1: Bivariate Dataset (X, Y) Editor -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-black"></span>
+            1. Bivariate Dataset $(x_i, y_i)_{i=1}^n$
+          </h2>
+          <span id="badgeSampleN" class="text-[11px] font-mono bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded text-neutral-800 font-semibold">
+            $n = 12$
+          </span>
+        </div>
+
+        <!-- Curated Dataset Presets -->
+        <div class="mb-3">
+          <span class="block text-xs text-neutral-500 mb-1.5">Curated datasets highlighting $R^2$ vs. $r_{XY}^2$:</span>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-black font-bold bg-neutral-100 text-left transition" data-preset="symmetric_parabola">
+              1. Symmetric $Y = X^2$ ($r^2 = 0, R^2 = 1$)
+            </button>
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-neutral-200 hover:border-black bg-neutral-50 text-left transition" data-preset="noisy_curve">
+              2. Noisy Quadratic ($R^2 \gg r^2$)
+            </button>
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-neutral-200 hover:border-black bg-neutral-50 text-left transition" data-preset="linear_trend">
+              3. Pure Linear ($c = 0 \implies R^2 = r^2$)
+            </button>
+            <button class="preset-btn px-2.5 py-1.5 rounded border border-neutral-200 hover:border-black bg-neutral-50 text-left transition" data-preset="monotone_accel">
+              4. Accelerating Growth ($c &gt; 0$)
+            </button>
+          </div>
+        </div>
+
+        <p id="presetDescription" class="text-[11px] text-neutral-600 bg-neutral-50 border border-neutral-200 rounded-lg p-2.5 mb-3 leading-relaxed">
+          Loading dataset context...
+        </p>
+
+        <!-- Raw Pairs Input -->
+        <div class="mb-2">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="rawPairsInput" class="text-neutral-700 font-medium">Observations $x_i, y_i$ (one pair per line):</label>
+            <div class="flex items-center gap-1.5">
+              <button id="btnAddPoint" class="text-[11px] font-mono px-2 py-0.5 rounded border border-neutral-300 hover:border-black bg-white transition" title="Add a random point near the parabola">
+                +1 Point
+              </button>
+              <button id="btnComputeQuad" class="text-[11px] font-mono px-2.5 py-0.5 rounded bg-black hover:bg-neutral-800 text-white transition">
+                Compute
+              </button>
+            </div>
+          </div>
+          <textarea id="rawPairsInput" rows="6" spellcheck="false"
+                    class="w-full bg-neutral-50 border border-neutral-300 text-neutral-900 rounded-lg p-2.5 text-xs font-mono focus:outline-none focus:border-black custom-scroll leading-relaxed"
+                    placeholder="x_i, y_i"></textarea>
+          <div id="inputErrorBox" class="hidden mt-2 p-2 rounded bg-neutral-100 border border-neutral-400 text-[11px] text-neutral-900 font-mono">
+          </div>
+        </div>
+        <p class="text-[11px] text-neutral-500">
+          Tip: Click anywhere on the plot on the right to add a new point $(x_i, y_i)$ and observe how $c$, $R^2_{\text{quad}}$, and $r_{XY}^2$ react.
+        </p>
+      </div>
+
+      <!-- Card 2: Parabolic vs Linear OLS & R^2 vs r^2 Comparison -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase mb-3 flex items-center justify-between">
+          <span class="flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-black"></span>
+            2. Parabolic Fit &amp; $R^2$ vs. $r_{XY}^2$ Audit
+          </span>
+          <span class="text-[10px] text-neutral-500 font-mono">OLS Exact</span>
+        </h2>
+
+        <div class="space-y-2.5 text-xs font-mono">
+          <!-- Quadratic Fit Equation -->
+          <div class="p-2.5 rounded bg-neutral-100 border border-neutral-300">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-neutral-900 font-bold">Parabolic OLS ($\hat{y}_{\text{quad}} = a + bx + cx^2$):</span>
+            </div>
+            <div class="text-black font-bold text-xs mb-1" id="eqQuad">-</div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span id="paramsQuad">a = -, b = -, c = -</span>
+              <span id="vertexQuad">Vertex x* = -</span>
+            </div>
+          </div>
+
+          <!-- Linear Benchmark Equation -->
+          <div class="p-2.5 rounded bg-neutral-50 border border-neutral-200">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-neutral-800 font-semibold">Linear OLS Benchmark ($\hat{y}_{\text{lin}} = a_1 + b_1 x$):</span>
+            </div>
+            <div class="text-neutral-900 font-semibold text-xs mb-1" id="eqLin">-</div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span id="valPearsonR">r_{XY} = -</span>
+              <span id="valRSquaredLin">R²_lin = r²_{XY} = -</span>
+            </div>
+          </div>
+
+          <!-- Sum of Squares Decomposition -->
+          <div class="p-2.5 rounded bg-neutral-50 border border-neutral-200 grid grid-cols-3 gap-2 text-[11px]">
+            <div>
+              <span class="text-neutral-500 block">Total $\text{SST}$:</span>
+              <span id="valSST" class="text-black font-semibold">-</span>
+            </div>
+            <div>
+              <span class="text-neutral-500 block">Model $\text{SSR}_{\text{quad}}$:</span>
+              <span id="valSSR" class="text-black font-semibold">-</span>
+            </div>
+            <div>
+              <span class="text-neutral-500 block">Error $\text{SSE}_{\text{quad}}$:</span>
+              <span id="valSSE" class="text-black font-semibold">-</span>
+            </div>
+          </div>
+
+          <!-- R^2 vs r^2 Comparison Box -->
+          <div class="p-3 rounded-lg bg-neutral-100 border border-black space-y-1.5">
+            <div class="flex justify-between items-center">
+              <span class="text-neutral-900 font-bold">Quadratic $R^2_{\text{quad}} = 1 - \frac{\text{SSE}_{\text{quad}}}{\text{SST}}$:</span>
+              <span id="valRSquaredQuad" class="text-black font-bold text-sm">-</span>
+            </div>
+            <div class="flex justify-between items-center text-[11px]">
+              <span class="text-neutral-700">Squared Correlation $\operatorname{Corr}(Y, \hat{Y}_{\text{quad}})^2$:</span>
+              <span id="valCorrYYhatSq" class="text-black font-semibold">-</span>
+            </div>
+            <div class="flex justify-between items-center text-[11px]">
+              <span class="text-neutral-700">Gain over Linear $\Delta R^2 = R^2_{\text{quad}} - r_{XY}^2$:</span>
+              <span id="valDeltaR2" class="text-black font-bold">-</span>
+            </div>
+            <div class="flex justify-between items-center text-[11px] pt-1 border-t border-neutral-300">
+              <span class="text-neutral-600">Adjusted $R^2_{\text{adj}} = 1 - \frac{n-1}{n-3}(1 - R^2_{\text{quad}})$:</span>
+              <span id="valAdjR2" class="text-black font-semibold">-</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="coincidenceInsightBox" class="mt-3 p-2.5 rounded bg-neutral-50 border border-neutral-300 text-[11px] text-neutral-700 leading-relaxed">
+          Loading $R^2$ vs. $r_{XY}^2$ coincidence condition analysis...
+        </div>
+      </div>
+
+      <!-- Card 3: Point-by-Point Observations & Residuals -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase mb-2 flex items-center gap-2">
+          <span class="h-2 w-2 rounded-full bg-black"></span>
+          3. Observations, Fitted Values &amp; Residuals
+        </h2>
+        <p class="text-[11px] text-neutral-500 mb-2.5">
+          Comparing parabolic fit $\hat{y}_{\text{quad},i}$ and residual $e_{\text{quad},i} = y_i - \hat{y}_{\text{quad},i}$ against linear fit $\hat{y}_{\text{lin},i}$.
+        </p>
+        <div class="overflow-x-auto max-h-56 custom-scroll">
+          <table class="w-full text-left font-mono text-[11px] border-collapse">
+            <thead class="sticky top-0 bg-neutral-50 z-10">
+              <tr class="border-b border-neutral-300 text-neutral-600">
+                <th class="py-1.5 px-2">$i$</th>
+                <th class="py-1.5 px-2">$x_i$</th>
+                <th class="py-1.5 px-2">$y_i$</th>
+                <th class="py-1.5 px-2">$\hat{y}_{\text{quad},i}$</th>
+                <th class="py-1.5 px-2">$e_{\text{quad},i}$</th>
+                <th class="py-1.5 px-2">$\hat{y}_{\text{lin},i}$</th>
+              </tr>
+            </thead>
+            <tbody id="residualsTableBody" class="divide-y divide-neutral-200 text-neutral-800">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Interactive Parabola vs Line Canvas & Theoretical Analysis (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-6">
+
+      <!-- Interactive Scatter & Parabola vs Linear Fit Canvas -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+              Interactive Scatter Plot: Parabolic Fit vs. Linear Fit
+            </h2>
+            <p class="text-xs text-neutral-500">
+              Comparing $\hat{y}_{\text{quad}} = a + bx + cx^2$ (solid black curve) against linear OLS $\hat{y}_{\text{lin}} = a_1 + b_1 x$ (dashed line)
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border border-neutral-200 bg-neutral-50">
+              <input type="checkbox" id="chkShowQuadRes" checked class="accent-black">
+              <span>Parabolic $e_{\text{quad},i}$</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded border border-neutral-200 bg-neutral-50">
+              <input type="checkbox" id="chkShowLinear" checked class="accent-black">
+              <span>Linear $\hat{y}_{\text{lin}}$</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="relative w-full aspect-[16/10] bg-white rounded-lg border border-neutral-300 overflow-hidden cursor-crosshair">
+          <canvas id="parabolaCanvas" class="w-full h-full"></canvas>
+        </div>
+
+        <div class="mt-2.5 flex flex-wrap justify-between items-center gap-2 text-[11px] text-neutral-600 font-mono">
+          <div class="flex items-center gap-4">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 bg-black"></span> Parabola $\hat{y} = a + bx + cx^2$
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 border-t-2 border-dashed border-neutral-500"></span> Linear $\hat{y} = a_1 + b_1 x$
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rotate-45 border border-black bg-white inline-block"></span> Vertex $(x^*, y^*)$
+            </span>
+          </div>
+          <span id="canvasCoordsReadout" class="text-neutral-500">Click plot to add point</span>
+        </div>
+      </div>
+
+      <!-- Theory Section 1: Solving the Parabolic OLS Problem -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+          1. Analytical Solution of the Parabolic OLS Problem ($\hat{y} = a + bx + cx^2$)
+        </h2>
+
+        <div class="text-xs leading-relaxed text-neutral-700 space-y-2.5">
+          <p>
+            To fit a parabola $\hat{y}_i = a + b x_i + c x_i^2$ to observations $\{(x_i, y_i)\}_{i=1}^n$ (with at least $3$ distinct $x_i$ values), we minimize the sum of squared vertical residuals:
+          </p>
+          <div class="p-2.5 bg-neutral-50 border border-neutral-200 rounded text-center">
+            $$S(a, b, c) = \sum_{i=1}^n (y_i - a - b x_i - c x_i^2)^2$$
+          </div>
+          <p class="text-neutral-600">
+            Setting the gradient $\nabla S(a, b, c) = \mathbf{0}$ yields the $3 \times 3$ system of <strong>normal equations</strong> (equivalently $\mathbf{X}^\top \mathbf{X}\boldsymbol{\beta} = \mathbf{X}^\top \mathbf{y}$ with design matrix rows $[1, x_i, x_i^2]$):
+          </p>
+          <div class="p-2.5 bg-white border border-neutral-300 rounded text-center text-[11px]">
+            $$\begin{pmatrix}
+            n & \sum x_i & \sum x_i^2 \\
+            \sum x_i & \sum x_i^2 & \sum x_i^3 \\
+            \sum x_i^2 & \sum x_i^3 & \sum x_i^4
+            \end{pmatrix}
+            \begin{pmatrix} a \\ b \\ c \end{pmatrix}
+            =
+            \begin{pmatrix} \sum y_i \\ \sum x_i y_i \\ \sum x_i^2 y_i \end{pmatrix}$$
+          </div>
+          <p class="text-neutral-600">
+            Because the model includes an intercept ($1 \in \operatorname{span}\{1, x, x^2\}$), the OLS residual vector $\mathbf{e} = \mathbf{y} - \hat{\mathbf{y}}$ is orthogonal to $\mathbf{1}$, $\mathbf{x}$, and $\mathbf{x}^2$. In particular, $\sum_{i=1}^n e_i = 0$ and $\sum_{i=1}^n \hat{y}_i e_i = 0$, ensuring the exact orthogonal ANOVA decomposition:
+            $$\underbrace{\sum_{i=1}^n (y_i - \bar{y})^2}_{\text{SST}} = \underbrace{\sum_{i=1}^n (\hat{y}_i - \bar{y})^2}_{\text{SSR}} + \underbrace{\sum_{i=1}^n (y_i - \hat{y}_i)^2}_{\text{SSE}}$$
+          </p>
+        </div>
+      </div>
+
+      <!-- Theory Section 2: Coefficient of Determination R^2 vs Pearson's r^2 -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+          2. Coefficient of Determination $R^2$: Differences from Linear Case &amp; Coincidence with $r_{XY}^2$
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed text-neutral-700">
+          <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200 space-y-1.5">
+            <h3 class="font-bold text-black flex items-center gap-2">
+              <span class="w-1.5 h-1.5 bg-black rounded-full"></span>
+              What $R^2$ Measures &amp; Key Differences
+            </h3>
+            <p class="text-neutral-600">
+              For any OLS model with an intercept, $R^2$ is the proportion of total sample variance in $Y$ explained by the fitted curve $\hat{y}$:
+            </p>
+            <div class="p-2 bg-white border border-neutral-300 rounded text-center">
+              $$R^2_{\text{quad}} = \frac{\text{SSR}_{\text{quad}}}{\text{SST}} = 1 - \frac{\text{SSE}_{\text{quad}}}{\text{SST}} = \operatorname{Corr}(Y, \hat{Y}_{\text{quad}})^2 \in [0, 1]$$
+            </div>
+            <ul class="list-disc list-inside space-y-1 text-neutral-600">
+              <li><strong>Nested Monotonicity:</strong> Since linear functions are parabolas with $c = 0$, $\text{SSE}_{\text{quad}} \le \text{SSE}_{\text{lin}}$, so $R^2_{\text{quad}} \ge R^2_{\text{lin}} = r_{XY}^2$ always holds.</li>
+              <li><strong>Curvature Capture:</strong> While $r_{XY}^2$ only detects <em>linear</em> association, $R^2_{\text{quad}}$ captures symmetric parabolic relationships (e.g., $Y = X^2$ gives $r_{XY}^2 = 0$ but $R^2_{\text{quad}} = 1$).</li>
+              <li><strong>Degrees-of-Freedom Penalty:</strong> Adding $x^2$ always weakly increases $R^2$ even on pure noise; $R^2_{\text{adj}} = 1 - \frac{n-1}{n-3}(1 - R^2_{\text{quad}})$ penalizes the extra parameter.</li>
+            </ul>
+          </div>
+
+          <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200 space-y-1.5">
+            <h3 class="font-bold text-black flex items-center gap-2">
+              <span class="w-1.5 h-1.5 bg-neutral-500 rounded-full"></span>
+              When Does $R^2_{\text{quad}}$ Coincide with $r_{XY}^2$?
+            </h3>
+            <p class="text-neutral-600">
+              In <strong>simple linear regression</strong> ($\hat{y}_{\text{lin}} = a_1 + b_1 x$), $\hat{y}_{\text{lin}}$ is an affine transformation of $x$, so $\operatorname{Corr}(Y, \hat{Y}_{\text{lin}})^2 = \operatorname{Corr}(Y, X)^2 = r_{XY}^2$ identically.
+            </p>
+            <p class="text-neutral-600">
+              In <strong>quadratic regression</strong> ($\hat{y}_{\text{quad}} = a + bx + cx^2$), orthogonalizing $x^2$ against $\{1, x\}$ gives the residualized quadratic predictor $\tilde{z}_i = (x_i^2 - \overline{x^2}) - \gamma (x_i - \bar{x})$, yielding:
+            </p>
+            <div class="p-2 bg-white border border-neutral-300 rounded text-center text-[11px]">
+              $$R^2_{\text{quad}} = r_{XY}^2 + \frac{c^2 \sum_{i=1}^n \tilde{z}_i^2}{\text{SST}} \ge r_{XY}^2$$
+            </div>
+            <p class="text-neutral-600">
+              Therefore, $R^2_{\text{quad}} = r_{XY}^2$ <strong>if and only if</strong> $c^2 \sum \tilde{z}_i^2 = 0$, which occurs in two exact cases:
+              <br>1. <strong>Zero Estimated Curvature ($c = 0$):</strong> The sample covariance between $y_i$ and the orthogonalized quadratic term $\tilde{z}_i$ vanishes ($\sum y_i \tilde{z}_i = 0$), so the parabolic OLS collapses to the linear OLS fit.
+              <br>2. <strong>Degenerate Collinearity of $x^2$ ($\sum \tilde{z}_i^2 = 0$):</strong> All observed $x_i$ take at most two distinct values (so $x_i^2$ is an exact affine function of $x_i$ on the sample), or $r_{XY}^2 = 1$ already explains $100\%$ of $\text{SST}$.
+            </p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-neutral-200 py-4 px-6 text-center text-xs text-neutral-500 font-mono bg-white">
+    Polynomial OLS Lab &bull; Quadratic Regression ($\hat{y} = a + bx + cx^2$) &amp; Coefficient of Determination $R^2$
+  </footer>
+
+  <!-- Script Logic -->
+  <script>
+    /* -------------------------------------------------------------
+       1. Curated Bivariate Datasets
+       ------------------------------------------------------------- */
+    const DATASET_PRESETS = {
+      symmetric_parabola: {
+        description: "<strong>Symmetric Parabola ($Y = X^2 - 4$):</strong> Because the points are symmetric around $x = 0$, linear covariance vanishes ($r_{XY} = 0 \\implies r_{XY}^2 = 0$). However, the quadratic OLS fit captures $100\\%$ of the variance ($R^2_{\\text{quad}} = 1.0000$).",
+        pairs: [
+          [-3.0, 5.0], [-2.5, 2.25], [-2.0, 0.0], [-1.5, -1.75],
+          [-1.0, -3.0], [-0.5, -3.75], [0.0, -4.0], [0.5, -3.75],
+          [1.0, -3.0], [1.5, -1.75], [2.0, 0.0], [2.5, 2.25], [3.0, 5.0]
+        ]
+      },
+      noisy_curve: {
+        description: "<strong>Noisy U-Shaped Trajectory:</strong> Contains both a linear tilt and strong upward curvature ($c > 0$). A straight line leaves large systematic residuals ($r_{XY}^2$ is modest), whereas the parabola reduces $\\text{SSE}$ substantially ($R^2_{\\text{quad}} \\gg r_{XY}^2$).",
+        pairs: [
+          [-2.0, 6.2], [-1.5, 3.8], [-1.0, 2.3], [-0.5, 1.4],
+          [0.0, 1.1], [0.5, 1.7], [1.0, 2.6], [1.5, 4.1],
+          [2.0, 6.5], [2.5, 9.2], [3.0, 12.8], [3.5, 16.5]
+        ]
+      },
+      linear_trend: {
+        description: "<strong>Exact Linear Relationship ($y = 1.5x + 2.0$):</strong> Here the true quadratic coefficient is zero ($c = 0$). Consequently, the fitted parabola reduces to a straight line and $R^2_{\\text{quad}}$ coincides identically with $r_{XY}^2 = 1.0000$.",
+        pairs: [
+          [0.0, 2.0], [1.0, 3.5], [2.0, 5.0], [3.0, 6.5],
+          [4.0, 8.0], [5.0, 9.5], [6.0, 11.0], [7.0, 12.5]
+        ]
+      },
+      monotone_accel: {
+        description: "<strong>Monotone Accelerating Growth ($y \\approx 1 + 0.4x + 0.35x^2$):</strong> Because $Y$ increases monotonically with $X$, $r_{XY}^2$ is already high ($> 0.90$), yet the positive curvature term $c > 0$ still yields a noticeable gain $\\Delta R^2 = R^2_{\\text{quad}} - r_{XY}^2 > 0$.",
+        pairs: [
+          [0.5, 1.3], [1.0, 1.8], [1.5, 2.4], [2.0, 3.2],
+          [2.5, 4.3], [3.0, 5.3], [3.5, 6.8], [4.0, 8.1],
+          [4.5, 10.0], [5.0, 11.7], [5.5, 13.9], [6.0, 16.0]
+        ]
+      }
+    };
+
+    /* -------------------------------------------------------------
+       2. Linear Algebra Solver (3x3 Gaussian Elimination with Pivoting)
+          & Quadratic / Linear OLS Engine
+       ------------------------------------------------------------- */
+    let currentStats = null;
+    let lastPlotTransform = null;
+
+    const rawPairsInput = document.getElementById("rawPairsInput");
+    const inputErrorBox = document.getElementById("inputErrorBox");
+    const badgeSampleN = document.getElementById("badgeSampleN");
+    const presetDescription = document.getElementById("presetDescription");
+    const chkShowQuadRes = document.getElementById("chkShowQuadRes");
+    const chkShowLinear = document.getElementById("chkShowLinear");
+
+    function solveLinearSystem3x3(A, b) {
+      // Augmented matrix M (3 x 4)
+      const M = [
+        [A[0][0], A[0][1], A[0][2], b[0]],
+        [A[1][0], A[1][1], A[1][2], b[1]],
+        [A[2][0], A[2][1], A[2][2], b[2]]
+      ];
+
+      for (let col = 0; col < 3; col++) {
+        // Partial pivoting
+        let maxRow = col;
+        let maxVal = Math.abs(M[col][col]);
+        for (let r = col + 1; r < 3; r++) {
+          if (Math.abs(M[r][col]) > maxVal) {
+            maxVal = Math.abs(M[r][col]);
+            maxRow = r;
+          }
+        }
+        if (maxVal < 1e-13) return null; // Singular normal matrix (< 3 distinct x_i)
+
+        if (maxRow !== col) {
+          const tmp = M[col];
+          M[col] = M[maxRow];
+          M[maxRow] = tmp;
+        }
+
+        for (let r = col + 1; r < 3; r++) {
+          const factor = M[r][col] / M[col][col];
+          for (let c = col; c < 4; c++) {
+            M[r][c] -= factor * M[col][c];
+          }
+        }
+      }
+
+      const x = [0, 0, 0];
+      for (let r = 2; r >= 0; r--) {
+        let sum = M[r][3];
+        for (let c = r + 1; c < 3; c++) {
+          sum -= M[r][c] * x[c];
+        }
+        x[r] = sum / M[r][r];
+      }
+      return x;
+    }
+
+    function parsePairs(text) {
+      const lines = text.split(/\r?\n/);
+      const points = [];
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const parts = trimmed.split(/[,;\s\t]+/).filter(Boolean);
+        if (parts.length < 2) {
+          return { error: `Line ${i + 1}: expected two numeric values "(x_i, y_i)", got "${trimmed}".` };
+        }
+        const x = Number(parts[0]);
+        const y = Number(parts[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          return { error: `Line ${i + 1}: non-numeric coordinates "${parts[0]}", "${parts[1]}".` };
+        }
+        points.push({ x, y });
+      }
+      if (points.length < 3) {
+        return { error: "At least 3 observations (x_i, y_i) are required for quadratic regression." };
+      }
+      return { error: null, points };
+    }
+
+    function computeQuadraticAndLinearOLS(points) {
+      const n = points.length;
+
+      // Center x around meanX for numerical stability in the 3x3 normal equations,
+      // then transform back to original coordinates y = a + b*x + c*x^2
+      let sumX = 0, sumY = 0;
+      for (const p of points) {
+        sumX += p.x;
+        sumY += p.y;
+      }
+      const meanX = sumX / n;
+      const meanY = sumY / n;
+
+      let u1 = 0, u2 = 0, u3 = 0, u4 = 0;
+      let uy0 = 0, uy1 = 0, uy2 = 0;
+      let syy = 0;
+
+      for (const p of points) {
+        const u = p.x - meanX;
+        const uSq = u * u;
+        const dy = p.y - meanY;
+        u1 += u;
+        u2 += uSq;
+        u3 += uSq * u;
+        u4 += uSq * uSq;
+        uy0 += p.y;
+        uy1 += u * p.y;
+        uy2 += uSq * p.y;
+        syy += dy * dy;
+      }
+
+      if (u2 <= 1e-13 || syy <= 1e-13) {
+        return { error: "Degenerate dataset: variance of X or Y is zero." };
+      }
+
+      const normalMatrix = [
+        [n, u1, u2],
+        [u1, u2, u3],
+        [u2, u3, u4]
+      ];
+      const rhs = [uy0, uy1, uy2];
+      const centeredCoeffs = solveLinearSystem3x3(normalMatrix, rhs);
+      if (!centeredCoeffs) {
+        return { error: "Singular design matrix: at least 3 distinct x_i values are required to uniquely fit a parabola." };
+      }
+
+      // Convert y = alpha + beta*(x - meanX) + gamma*(x - meanX)^2
+      // to y = a + b*x + c*x^2
+      const [alpha, beta, gamma] = centeredCoeffs;
+      const c = gamma;
+      const b = beta - 2.0 * gamma * meanX;
+      const a = alpha - beta * meanX + gamma * meanX * meanX;
+
+      // Linear OLS benchmark: y_hat_lin = a1 + b1 * x
+      const sxy = uy1 - meanY * u1; // exact sum((x_i - meanX)(y_i - meanY))
+      const b1 = sxy / u2;
+      const a1 = meanY - b1 * meanX;
+      const rXY = sxy / Math.sqrt(u2 * syy);
+      const rSquaredLin = rXY * rXY;
+
+      // Fitted values, residuals & ANOVA sums of squares
+      let ssrQuad = 0, sseQuad = 0;
+      let sumYHat = 0;
+      const rows = points.map((p, idx) => {
+        const yHatQuad = a + b * p.x + c * p.x * p.x;
+        const eQuad = p.y - yHatQuad;
+        const yHatLin = a1 + b1 * p.x;
+        ssrQuad += Math.pow(yHatQuad - meanY, 2);
+        sseQuad += eQuad * eQuad;
+        sumYHat += yHatQuad;
+        return { idx: idx + 1, x: p.x, y: p.y, yHatQuad, eQuad, yHatLin };
+      });
+
+      const rSquaredQuad = Math.max(0, Math.min(1, 1.0 - sseQuad / syy));
+      const deltaR2 = Math.max(0, rSquaredQuad - rSquaredLin);
+      const adjR2 = n > 3 ? 1.0 - ((n - 1) / (n - 3)) * (1.0 - rSquaredQuad) : NaN;
+
+      // Verify Corr(Y, Y_hat_quad)^2 === R^2_quad
+      const meanYHat = sumYHat / n;
+      let numCorr = 0, denYHat = 0;
+      for (const r of rows) {
+        numCorr += (r.y - meanY) * (r.yHatQuad - meanYHat);
+        denYHat += Math.pow(r.yHatQuad - meanYHat, 2);
+      }
+      const corrYYhatSq = denYHat > 1e-14 ? (numCorr * numCorr) / (syy * denYHat) : 0;
+
+      // Vertex of parabola if |c| > 1e-10
+      const hasVertex = Math.abs(c) > 1e-10;
+      const vertexX = hasVertex ? -b / (2.0 * c) : NaN;
+      const vertexY = hasVertex ? a + b * vertexX + c * vertexX * vertexX : NaN;
+
+      return {
+        error: null,
+        n,
+        points,
+        rows,
+        meanX,
+        meanY,
+        a,
+        b,
+        c,
+        a1,
+        b1,
+        rXY,
+        rSquaredLin,
+        rSquaredQuad,
+        corrYYhatSq,
+        deltaR2,
+        adjR2,
+        sst: syy,
+        ssrQuad,
+        sseQuad,
+        hasVertex,
+        vertexX,
+        vertexY
+      };
+    }
+
+    /* -------------------------------------------------------------
+       3. UI Updates & Residual Table
+       ------------------------------------------------------------- */
+    function formatTerm(val, suffix) {
+      const sign = val >= 0 ? "+" : "-";
+      return `${sign} ${Math.abs(val).toFixed(4)}${suffix}`;
+    }
+
+    function updateMetricsUI(stats) {
+      badgeSampleN.textContent = `n = ${stats.n}`;
+
+      document.getElementById("eqQuad").textContent =
+        `ŷ = ${stats.a.toFixed(4)} ${formatTerm(stats.b, "x")} ${formatTerm(stats.c, "x²")}`;
+      document.getElementById("paramsQuad").textContent =
+        `a = ${stats.a.toFixed(3)}, b = ${stats.b.toFixed(3)}, c = ${stats.c.toFixed(4)}`;
+      document.getElementById("vertexQuad").textContent = stats.hasVertex
+        ? `Vertex: (${stats.vertexX.toFixed(2)}, ${stats.vertexY.toFixed(2)})`
+        : `Vertex: none (c ≈ 0)`;
+
+      document.getElementById("eqLin").textContent =
+        `ŷ_lin = ${stats.a1.toFixed(4)} ${formatTerm(stats.b1, "x")}`;
+      document.getElementById("valPearsonR").textContent = `r_{XY} = ${stats.rXY.toFixed(4)}`;
+      document.getElementById("valRSquaredLin").textContent = `R²_lin = r²_{XY} = ${stats.rSquaredLin.toFixed(4)}`;
+
+      document.getElementById("valSST").textContent = stats.sst.toFixed(3);
+      document.getElementById("valSSR").textContent = stats.ssrQuad.toFixed(3);
+      document.getElementById("valSSE").textContent = stats.sseQuad.toFixed(3);
+
+      document.getElementById("valRSquaredQuad").textContent = stats.rSquaredQuad.toFixed(6);
+      document.getElementById("valCorrYYhatSq").textContent = stats.corrYYhatSq.toFixed(6);
+      document.getElementById("valDeltaR2").textContent = `+${stats.deltaR2.toFixed(6)}`;
+      document.getElementById("valAdjR2").textContent = Number.isFinite(stats.adjR2) ? stats.adjR2.toFixed(6) : "N/A (n ≤ 3)";
+
+      const insight = document.getElementById("coincidenceInsightBox");
+      if (stats.deltaR2 < 1e-6) {
+        if (stats.rSquaredLin > 0.999999) {
+          insight.innerHTML = `<strong>Coincidence Condition Met ($R^2_{\\text{quad}} = r_{XY}^2 = 1$):</strong> The linear model already explains $100\\%$ of $\\text{SST}$ ($\\text{SSE}_{\\text{lin}} = 0$), leaving no residual variance for the quadratic term to improve upon.`;
+        } else {
+          insight.innerHTML = `<strong>Coincidence Condition Met ($c \\approx 0 \\implies R^2_{\\text{quad}} = r_{XY}^2$):</strong> Because the estimated quadratic coefficient vanishes ($c = ${stats.c.toExponential(2)}$), the optimal parabola reduces to a straight line and $R^2_{\\text{quad}}$ coincides with $r_{XY}^2 = ${stats.rSquaredLin.toFixed(4)}$.`;
+        }
+      } else {
+        insight.innerHTML = `<strong>Strict Improvement ($R^2_{\\text{quad}} > r_{XY}^2$):</strong> Non-zero curvature ($c = ${stats.c.toFixed(4)}$) captures an additional <strong>${(stats.deltaR2 * 100).toFixed(2)}%</strong> of total variance beyond linear correlation ($r_{XY}^2 = ${stats.rSquaredLin.toFixed(4)}$ vs. $R^2_{\\text{quad}} = ${stats.rSquaredQuad.toFixed(4)}$).`;
+      }
+      renderMathInContainer(insight);
+    }
+
+    function updateResidualsTable(stats) {
+      const tbody = document.getElementById("residualsTableBody");
+      tbody.innerHTML = "";
+      stats.rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-neutral-50";
+        tr.innerHTML = `
+          <td class="py-1 px-2 text-neutral-500">${row.idx}</td>
+          <td class="py-1 px-2 font-medium">${row.x.toFixed(2)}</td>
+          <td class="py-1 px-2 font-medium">${row.y.toFixed(2)}</td>
+          <td class="py-1 px-2 text-black font-semibold">${row.yHatQuad.toFixed(2)}</td>
+          <td class="py-1 px-2 text-neutral-700">${row.eQuad >= 0 ? "+" : ""}${row.eQuad.toFixed(2)}</td>
+          <td class="py-1 px-2 text-neutral-500">${row.yHatLin.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    /* -------------------------------------------------------------
+       4. Interactive Parabola vs Linear Fit Canvas
+       ------------------------------------------------------------- */
+    function drawParabolaCanvas(stats) {
+      const canvas = document.getElementById("parabolaCanvas");
+      const ctx = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const width = rect.width;
+      const height = rect.height;
+      const pad = { top: 26, right: 28, bottom: 36, left: 48 };
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      stats.points.forEach((p) => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+      const spanX = Math.max(1.0, maxX - minX);
+      const spanY = Math.max(1.0, maxY - minY);
+      const xMin = minX - 0.18 * spanX;
+      const xMax = maxX + 0.18 * spanX;
+      const yMin = minY - 0.18 * spanY;
+      const yMax = maxY + 0.18 * spanY;
+
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const mapX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const mapY = (y) => height - pad.bottom - ((y - yMin) / (yMax - yMin)) * plotH;
+      const unmapX = (px) => xMin + ((px - pad.left) / plotW) * (xMax - xMin);
+      const unmapY = (py) => yMin + ((height - pad.bottom - py) / plotH) * (yMax - yMin);
+
+      lastPlotTransform = { pad, width, height, unmapX, unmapY };
+
+      // Grid lines
+      ctx.strokeStyle = "#f3f4f6";
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 5; g++) {
+        const gx = xMin + (g / 5) * (xMax - xMin);
+        const px = mapX(gx);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, height - pad.bottom);
+        ctx.stroke();
+
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(gx.toFixed(1), px, height - pad.bottom + 15);
+
+        const gy = yMin + (g / 5) * (yMax - yMin);
+        const py = mapY(gy);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(width - pad.right, py);
+        ctx.stroke();
+
+        ctx.textAlign = "right";
+        ctx.fillText(gy.toFixed(1), pad.left - 7, py + 3);
+      }
+
+      // Zero axes if inside viewport
+      ctx.strokeStyle = "#e5e7eb";
+      ctx.lineWidth = 1.2;
+      if (xMin < 0 && xMax > 0) {
+        ctx.beginPath();
+        ctx.moveTo(mapX(0), pad.top);
+        ctx.lineTo(mapX(0), height - pad.bottom);
+        ctx.stroke();
+      }
+      if (yMin < 0 && yMax > 0) {
+        ctx.beginPath();
+        ctx.moveTo(pad.left, mapY(0));
+        ctx.lineTo(width - pad.right, mapY(0));
+        ctx.stroke();
+      }
+
+      // Clip inside plot area
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Parabolic vertical residuals
+      if (chkShowQuadRes.checked) {
+        ctx.strokeStyle = "rgba(17, 24, 39, 0.35)";
+        ctx.lineWidth = 1.1;
+        stats.rows.forEach((r) => {
+          ctx.beginPath();
+          ctx.moveTo(mapX(r.x), mapY(r.y));
+          ctx.lineTo(mapX(r.x), mapY(r.yHatQuad));
+          ctx.stroke();
+        });
+      }
+
+      // Linear OLS benchmark line (dashed)
+      if (chkShowLinear.checked) {
+        ctx.strokeStyle = "#6b7280";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(mapX(xMin), mapY(stats.a1 + stats.b1 * xMin));
+        ctx.lineTo(mapX(xMax), mapY(stats.a1 + stats.b1 * xMax));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Parabolic OLS curve: y = a + b*x + c*x^2
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      const curveSteps = 240;
+      for (let s = 0; s <= curveSteps; s++) {
+        const xv = xMin + (s / curveSteps) * (xMax - xMin);
+        const yv = stats.a + stats.b * xv + stats.c * xv * xv;
+        const px = mapX(xv);
+        const py = mapY(yv);
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Data points
+      stats.points.forEach((p) => {
+        const px = mapX(p.x);
+        const py = mapY(p.y);
+        ctx.fillStyle = "#111827";
+        ctx.beginPath();
+        ctx.arc(px, py, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      });
+
+      // Parabola Vertex Diamond if inside plot bounds
+      if (stats.hasVertex && stats.vertexX >= xMin && stats.vertexX <= xMax && stats.vertexY >= yMin && stats.vertexY <= yMax) {
+        const vx = mapX(stats.vertexX);
+        const vy = mapY(stats.vertexY);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(vx, vy - 6);
+        ctx.lineTo(vx + 6, vy);
+        ctx.lineTo(vx, vy + 6);
+        ctx.lineTo(vx - 6, vy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // Outer Frame Axes
+      ctx.strokeStyle = "#1f2937";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, height - pad.bottom);
+      ctx.lineTo(width - pad.right, height - pad.bottom);
+      ctx.stroke();
+
+      // Top Summary Badge inside Canvas
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        `R²_quad = ${stats.rSquaredQuad.toFixed(4)}  |  r²_XY = ${stats.rSquaredLin.toFixed(4)}  |  ΔR² = +${stats.deltaR2.toFixed(4)}  |  c = ${stats.c.toFixed(4)}`,
+        pad.left + 8,
+        pad.top + 14
+      );
+    }
+
+    /* -------------------------------------------------------------
+       5. Pipeline Runner & Event Listeners
+       ------------------------------------------------------------- */
+    function runPipeline() {
+      const parsed = parsePairs(rawPairsInput.value);
+      if (parsed.error) {
+        inputErrorBox.textContent = parsed.error;
+        inputErrorBox.classList.remove("hidden");
+        return;
+      }
+      const stats = computeQuadraticAndLinearOLS(parsed.points);
+      if (stats.error) {
+        inputErrorBox.textContent = stats.error;
+        inputErrorBox.classList.remove("hidden");
+        return;
+      }
+      inputErrorBox.classList.add("hidden");
+      currentStats = stats;
+
+      updateMetricsUI(stats);
+      updateResidualsTable(stats);
+      drawParabolaCanvas(stats);
+    }
+
+    function loadPreset(key) {
+      const preset = DATASET_PRESETS[key];
+      if (!preset) return;
+      rawPairsInput.value = preset.pairs.map((p) => `${p[0].toFixed(2)}, ${p[1].toFixed(2)}`).join("\n");
+      presetDescription.innerHTML = preset.description;
+      renderMathInContainer(presetDescription);
+      runPipeline();
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => {
+          b.classList.remove("border-black", "font-bold", "bg-neutral-100");
+          b.classList.add("border-neutral-200", "bg-neutral-50");
+        });
+        btn.classList.remove("border-neutral-200", "bg-neutral-50");
+        btn.classList.add("border-black", "font-bold", "bg-neutral-100");
+        loadPreset(btn.getAttribute("data-preset"));
+      });
+    });
+
+    document.getElementById("btnComputeQuad").addEventListener("click", () => {
+      presetDescription.innerHTML = "<strong>Custom Dataset:</strong> Computing parabolic OLS fit $\\hat{y} = a + bx + cx^2$ and comparing $R^2_{\\text{quad}}$ against $r_{XY}^2$.";
+      renderMathInContainer(presetDescription);
+      runPipeline();
+    });
+
+    document.getElementById("btnAddPoint").addEventListener("click", () => {
+      if (!currentStats) return;
+      let minX = Infinity, maxX = -Infinity;
+      currentStats.points.forEach((p) => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+      });
+      const randX = +(minX + Math.random() * Math.max(1.0, maxX - minX)).toFixed(2);
+      const predY = currentStats.a + currentStats.b * randX + currentStats.c * randX * randX;
+      const noise = (Math.random() - 0.5) * 0.25 * Math.sqrt(currentStats.sst / currentStats.n);
+      const randY = +(predY + noise).toFixed(2);
+      const trimmed = rawPairsInput.value.trim();
+      rawPairsInput.value = trimmed ? `${trimmed}\n${randX.toFixed(2)}, ${randY.toFixed(2)}` : `${randX.toFixed(2)}, ${randY.toFixed(2)}`;
+      runPipeline();
+    });
+
+    chkShowQuadRes.addEventListener("change", () => {
+      if (currentStats) drawParabolaCanvas(currentStats);
+    });
+
+    chkShowLinear.addEventListener("change", () => {
+      if (currentStats) drawParabolaCanvas(currentStats);
+    });
+
+    const parabolaCanvas = document.getElementById("parabolaCanvas");
+    const canvasCoordsReadout = document.getElementById("canvasCoordsReadout");
+
+    parabolaCanvas.addEventListener("mousemove", (e) => {
+      if (!lastPlotTransform) return;
+      const rect = parabolaCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const xVal = lastPlotTransform.unmapX(px);
+      const yVal = lastPlotTransform.unmapY(py);
+      canvasCoordsReadout.textContent = `Cursor: (${xVal.toFixed(2)}, ${yVal.toFixed(2)}) — click to add`;
+    });
+
+    parabolaCanvas.addEventListener("mouseleave", () => {
+      canvasCoordsReadout.textContent = "Click plot to add point";
+    });
+
+    parabolaCanvas.addEventListener("click", (e) => {
+      if (!lastPlotTransform) return;
+      const rect = parabolaCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const { pad, width, height, unmapX, unmapY } = lastPlotTransform;
+      if (px < pad.left || px > width - pad.right || py < pad.top || py > height - pad.bottom) return;
+
+      const xVal = unmapX(px).toFixed(2);
+      const yVal = unmapY(py).toFixed(2);
+      const trimmed = rawPairsInput.value.trim();
+      rawPairsInput.value = trimmed ? `${trimmed}\n${xVal}, ${yVal}` : `${xVal}, ${yVal}`;
+      runPipeline();
+    });
+
+    window.addEventListener("resize", () => {
+      if (currentStats) drawParabolaCanvas(currentStats);
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      loadPreset("symmetric_parabola");
+      renderAllMath();
+    });
+  </script>
+</body>
+</html>

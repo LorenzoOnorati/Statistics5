@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Homogeneous Poisson Process: Simulation, Distributions &amp; Proofs</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for empirical vs theoretical distributions -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- KaTeX for mathematical typesetting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script>
+    function renderMathInContainer(el) {
+      if (window.renderMathInElement && el) {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    }
+
+    function renderAllMath() {
+      renderMathInContainer(document.body);
+    }
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="renderAllMath()"></script>
+  <style>
+    body {
+      background-color: #ffffff;
+      color: #111827;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #ccc;
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #999;
+    }
+    canvas {
+      display: block;
+    }
+    .katex-display {
+      margin: 0.5em 0 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col custom-scroll selection:bg-neutral-200 selection:text-black">
+
+  <!-- Header -->
+  <header class="border-b border-neutral-200 bg-white/95 backdrop-blur sticky top-0 z-50 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="h-8 w-8 rounded border border-neutral-300 bg-neutral-100 flex items-center justify-center font-mono font-bold text-black text-base shadow-sm">
+        $N(t)$
+      </div>
+      <div>
+        <h1 class="text-lg font-semibold tracking-wide text-neutral-900">Homogeneous Poisson Process: Simulation, Distributions &amp; Proofs</h1>
+        <p class="text-xs text-neutral-500">Monte Carlo simulation of $N(t)$ at rate $\lambda$, interarrival times $T_k \sim \text{Exp}(\lambda)$, arrival times $S_k \sim \text{Gamma}(k, \lambda)$, and formal proofs</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center px-2.5 py-1 rounded text-xs font-mono font-medium border border-neutral-300 bg-neutral-50 text-neutral-700">
+        Stochastic Processes &bull; Scientific Lab
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Simulation Controls, Moment Diagnostics & Method Summary (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-6">
+
+      <!-- Card 1: Poisson Process Parameters -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-black"></span>
+            1. Process Parameters &amp; Simulation
+          </h2>
+          <button id="btnResimulate" class="px-2.5 py-1 bg-black hover:bg-neutral-800 text-white rounded text-[11px] font-mono transition shadow-sm">
+            &#8635; Resimulate
+          </button>
+        </div>
+
+        <!-- Rate lambda -->
+        <div class="mb-3.5">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="sliderLambda" class="text-neutral-700 font-medium">Arrival rate $\lambda$ (events / unit time):</label>
+            <span id="labelLambda" class="font-mono text-black font-bold bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded">2.00</span>
+          </div>
+          <input type="range" id="sliderLambda" min="0.50" max="6.00" value="2.00" step="0.25"
+                 class="w-full h-1.5 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-black">
+          <div class="flex justify-between text-[10px] text-neutral-500 font-mono mt-0.5">
+            <span>0.50</span>
+            <span>3.25</span>
+            <span>6.00</span>
+          </div>
+        </div>
+
+        <!-- Arrival index k for S_k -->
+        <div class="mb-3.5">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="sliderOrderK" class="text-neutral-700 font-medium">Arrival order $k$ for $S_k = \sum_{i=1}^k T_i$:</label>
+            <span id="labelOrderK" class="font-mono text-black font-bold bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded">k = 4</span>
+          </div>
+          <input type="range" id="sliderOrderK" min="1" max="15" value="4" step="1"
+                 class="w-full h-1.5 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-black">
+          <div class="flex justify-between text-[10px] text-neutral-500 font-mono mt-0.5">
+            <span>k = 1 (Exp)</span>
+            <span>k = 8</span>
+            <span>k = 15</span>
+          </div>
+        </div>
+
+        <!-- Time Horizon T for N(T) -->
+        <div class="mb-3.5">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="sliderHorizonT" class="text-neutral-700 font-medium">Counting window $T$ for $N(T)$:</label>
+            <span id="labelHorizonT" class="font-mono text-black font-bold bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded">T = 5.0</span>
+          </div>
+          <input type="range" id="sliderHorizonT" min="1.0" max="12.0" value="5.0" step="0.5"
+                 class="w-full h-1.5 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-black">
+        </div>
+
+        <!-- Monte Carlo Sample Paths M -->
+        <div class="pt-3 border-t border-neutral-200">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="sliderPathsM" class="text-neutral-700 font-medium">Monte Carlo trajectories $M$:</label>
+            <span id="labelPathsM" class="font-mono text-black font-bold bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded">2000</span>
+          </div>
+          <input type="range" id="sliderPathsM" min="200" max="5000" value="2000" step="200"
+                 class="w-full h-1.5 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-black">
+        </div>
+      </div>
+
+      <!-- Card 2: Empirical vs Theoretical Moments & Goodness-of-Fit -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase mb-3 flex items-center justify-between">
+          <span class="flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-black"></span>
+            2. Empirical vs. Theoretical Moments
+          </span>
+          <span id="badgeTotalEvents" class="text-[10px] text-neutral-600 font-mono bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200">
+            M = 2000 paths
+          </span>
+        </h2>
+
+        <div class="space-y-2.5 text-xs font-mono">
+          <!-- Interarrival Times T_i -->
+          <div class="p-2.5 rounded bg-neutral-50 border border-neutral-200 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="text-neutral-900 font-bold">1. Interarrival $T_i \sim \text{Exp}(\lambda)$:</span>
+              <span id="ksInterarrival" class="text-[11px] text-black font-semibold">KS D = -</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span>Mean $\mathbb{E}[T_i] = 1/\lambda$:</span>
+              <span id="statInterMean">Emp: - | Theo: -</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span>Variance $\text{Var}(T_i) = 1/\lambda^2$:</span>
+              <span id="statInterVar">Emp: - | Theo: -</span>
+            </div>
+          </div>
+
+          <!-- k-th Arrival Time S_k -->
+          <div class="p-2.5 rounded bg-neutral-50 border border-neutral-200 space-y-1">
+            <div class="flex justify-between items-center">
+              <span id="titleArrivalStat" class="text-neutral-900 font-bold">2. $k$-th Arrival $S_4 \sim \text{Gamma}(4, \lambda)$:</span>
+              <span id="ksArrival" class="text-[11px] text-black font-semibold">KS D = -</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span>Mean $\mathbb{E}[S_k] = k/\lambda$:</span>
+              <span id="statArrMean">Emp: - | Theo: -</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-neutral-600">
+              <span>Variance $\text{Var}(S_k) = k/\lambda^2$:</span>
+              <span id="statArrVar">Emp: - | Theo: -</span>
+            </div>
+          </div>
+
+          <!-- Counting Process N(T) -->
+          <div class="p-2.5 rounded bg-neutral-100 border border-neutral-300 space-y-1">
+            <div class="flex justify-between items-center">
+              <span id="titleCountStat" class="text-neutral-900 font-bold">3. Event Count $N(T) \sim \text{Poisson}(\lambda T)$:</span>
+              <span id="tvCount" class="text-[11px] text-black font-semibold">TV Dist = -</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-neutral-700">
+              <span>Mean $\mathbb{E}[N(T)] = \lambda T$:</span>
+              <span id="statCountMean">Emp: - | Theo: -</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-neutral-700">
+              <span>Variance $\text{Var}(N(T)) = \lambda T$:</span>
+              <span id="statCountVar">Emp: - | Theo: -</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="orderStatNote" class="mt-3 p-2.5 rounded bg-neutral-50 border border-neutral-300 text-[11px] text-neutral-700 leading-relaxed">
+          Loading order statistics and memoryless property check...
+        </div>
+      </div>
+
+      <!-- Card 3: Simulation Algorithm & Order Statistics Property -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-800 uppercase mb-2 flex items-center gap-2">
+          <span class="h-2 w-2 rounded-full bg-black"></span>
+          3. Exact Inverse-Transform Simulation and Conditional Order-Statistic Property
+        </h2>
+        <div class="text-xs text-neutral-700 space-y-2 leading-relaxed">
+          <p>
+            To generate an exact sample path of $\{N(t), t \ge 0\}$ without discretization error, we draw i.i.d. uniform random variables $U_i \sim \text{Uniform}(0, 1)$ and apply the inverse exponential CDF:
+          </p>
+          <div class="p-2 bg-neutral-50 border border-neutral-200 rounded text-center text-[11px]">
+            $$T_i = -\frac{1}{\lambda}\ln(1 - U_i) \stackrel{d}{=} -\frac{1}{\lambda}\ln(U_i), \qquad S_k = \sum_{i=1}^k T_i$$
+          </div>
+          <p class="text-neutral-600">
+            <strong>Equivalence via Conditional Uniformity:</strong> Conditioned on $N(T) = n$, the unordered arrival times $\{S_1, \dots, S_n\}$ have the exact same joint distribution as the order statistics $U_{(1)} &lt; \dots &lt; U_{(n)}$ of $n$ i.i.d. $\text{Uniform}(0, T)$ random variables.
+          </p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Interactive Sample Paths, Empirical vs Theoretical Charts & Proofs (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-6">
+
+      <!-- Chart 1: Sample Paths of Counting Process N(t) & Event Ticks -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+              Sample Paths of Counting Process $N(t)$ &amp; Arrival Epochs $S_k$
+            </h2>
+            <p class="text-xs text-neutral-500">
+              C&agrave;dl&agrave;g step trajectories $N(t) = \sum_{k=1}^\infty \mathbf{1}_{\{S_k \le t\}}$ compared against theoretical expectation $\mathbb{E}[N(t)] = \lambda t$
+            </p>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] font-mono">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 bg-black"></span> Highlighted Path &amp; $S_k$
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 border-t-2 border-dashed border-neutral-600"></span> $\mathbb{E}[N(t)] = \lambda t$
+            </span>
+          </div>
+        </div>
+
+        <div class="relative w-full aspect-[16/8] bg-white rounded-lg border border-neutral-300 overflow-hidden">
+          <canvas id="processCanvas" class="w-full h-full"></canvas>
+        </div>
+
+        <div class="mt-2 flex justify-between text-[11px] text-neutral-500 font-mono">
+          <span>t = 0</span>
+          <span id="canvasSummaryText">Showing 12 trajectories over [0, T] with event ticks along bottom axis</span>
+          <span id="canvasEndTimeText">t = 5.0</span>
+        </div>
+      </div>
+
+      <!-- Chart 2 & 3 Grid: Interarrival Times vs Arrival Times -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Interarrival Distribution -->
+        <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm flex flex-col">
+          <div class="mb-2">
+            <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+              Interarrival Times $T_i$
+            </h2>
+            <p class="text-xs text-neutral-500">
+              Empirical histogram vs theoretical $f_T(t) = \lambda e^{-\lambda t}$
+            </p>
+          </div>
+          <div class="relative w-full h-52">
+            <canvas id="interarrivalChart"></canvas>
+          </div>
+        </div>
+
+        <!-- k-th Arrival Time Distribution -->
+        <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm flex flex-col">
+          <div class="mb-2">
+            <h2 id="arrivalChartHeading" class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+              $k$-th Arrival Time $S_4$
+            </h2>
+            <p class="text-xs text-neutral-500">
+              Empirical histogram vs Erlang/Gamma $f_{S_k}(s) = \frac{\lambda^k s^{k-1} e^{-\lambda s}}{(k-1)!}$
+            </p>
+          </div>
+          <div class="relative w-full h-52">
+            <canvas id="arrivalChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart 4: Counting Process PMF N(T) -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+              Counting Distribution $N(T)$: Empirical PMF vs. Theoretical $\text{Poisson}(\lambda T)$
+            </h2>
+            <p class="text-xs text-neutral-500">
+              Comparing empirical relative frequencies $\hat{P}(N(T) = n)$ with $P(N(T) = n) = \frac{(\lambda T)^n e^{-\lambda T}}{n!}$
+            </p>
+          </div>
+          <span id="badgeLambdaT" class="text-xs font-mono text-black font-semibold bg-neutral-100 border border-neutral-300 px-2 py-0.5 rounded">
+            λT = 10.00
+          </span>
+        </div>
+
+        <div class="relative w-full h-52">
+          <canvas id="countPmfChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Formal Mathematical Proofs Section -->
+      <div class="border border-neutral-200 rounded-xl bg-white p-5 shadow-sm space-y-4">
+        <h2 class="text-sm font-semibold tracking-wider text-neutral-900 uppercase">
+          Formal Proofs of Theoretical Distributions
+        </h2>
+
+        <!-- Proof 1: Interarrival Times -->
+        <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200 text-xs leading-relaxed text-neutral-700 space-y-2">
+          <h3 class="font-bold text-black flex items-center gap-2">
+            <span class="w-1.5 h-1.5 bg-black rounded-full"></span>
+            Theorem 1 (Interarrival Times): $T_1, T_2, \dots \stackrel{\text{i.i.d.}}{\sim} \text{Exponential}(\lambda)$
+          </h3>
+          <p class="text-neutral-600">
+            <strong>Proof:</strong> By definition, a homogeneous Poisson process $\{N(t), t \ge 0\}$ of rate $\lambda &gt; 0$ satisfies $N(0) = 0$, has independent and stationary increments, and $N(t + h) - N(t) \sim \text{Poisson}(\lambda h)$ for all $t, h \ge 0$.
+          </p>
+          <div class="p-2.5 bg-white border border-neutral-300 rounded space-y-1.5 text-[11px]">
+            <div>
+              <strong>1. First interarrival time $T_1$:</strong> The event $\{T_1 &gt; t\}$ occurs if and only if zero arrivals occur in $[0, t]$, i.e., $\{N(t) = 0\}$. Hence:
+              $$P(T_1 &gt; t) = P(N(t) = 0) = \frac{(\lambda t)^0 e^{-\lambda t}}{0!} = e^{-\lambda t}, \qquad t \ge 0$$
+              Differentiating $F_{T_1}(t) = 1 - e^{-\lambda t}$ gives the density $f_{T_1}(t) = \lambda e^{-\lambda t}$ for $t \ge 0$, so $T_1 \sim \text{Exp}(\lambda)$.
+            </div>
+            <div>
+              <strong>2. Subsequent interarrival times $T_k$ ($k \ge 2$) &amp; independence:</strong> Condition on $T_1 = s_1$. By the Markov / stationary-independent increments property of $N(t)$, the shifted process $\widetilde{N}(u) = N(s_1 + u) - N(s_1)$ for $u \ge 0$ is an independent Poisson process with rate $\lambda$. Since $T_2 = \inf\{u &gt; 0 : \widetilde{N}(u) \ge 1\}$, we obtain:
+              $$P(T_2 &gt; t \mid T_1 = s_1) = P(\widetilde{N}(t) = 0) = e^{-\lambda t}$$
+              Because this conditional survival function is independent of $s_1$, $T_2$ is independent of $T_1$ and $T_2 \sim \text{Exp}(\lambda)$. Repeating this argument inductively on $S_{k-1}$ proves that $\{T_k\}_{k \ge 1}$ are i.i.d. $\text{Exp}(\lambda)$.
+            </div>
+          </div>
+        </div>
+
+        <!-- Proof 2: Arrival Times S_k -->
+        <div class="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200 text-xs leading-relaxed text-neutral-700 space-y-2">
+          <h3 class="font-bold text-black flex items-center gap-2">
+            <span class="w-1.5 h-1.5 bg-neutral-500 rounded-full"></span>
+            Theorem 2 ($k$-th Arrival Time): $S_k = \sum_{i=1}^k T_i \sim \text{Erlang}(k, \lambda) \equiv \text{Gamma}(k, \lambda)$
+          </h3>
+          <p class="text-neutral-600">
+            We establish the distribution of the $k$-th arrival time $S_k$ via two complementary proofs:
+          </p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+            <div class="p-2.5 bg-white border border-neutral-300 rounded space-y-1">
+              <strong class="text-black block">Proof A (Duality with $N(s)$):</strong>
+              <p class="text-neutral-600">
+                The $k$-th arrival occurs by time $s \ge 0$ if and only if at least $k$ events have occurred in $[0, s]$:
+                $$F_{S_k}(s) = P(S_k \le s) = P(N(s) \ge k) = 1 - \sum_{n=0}^{k-1} \frac{(\lambda s)^n e^{-\lambda s}}{n!}$$
+                Differentiating with respect to $s$ telescopes the sum:
+                $$\begin{aligned}
+                f_{S_k}(s) &= -\sum_{n=0}^{k-1} \frac{n \lambda^n s^{n-1} e^{-\lambda s} - \lambda^{n+1} s^n e^{-\lambda s}}{n!} \\
+                &= \frac{\lambda^k s^{k-1} e^{-\lambda s}}{(k-1)!}, \qquad s &gt; 0
+                \end{aligned}$$
+              </p>
+            </div>
+            <div class="p-2.5 bg-white border border-neutral-300 rounded space-y-1">
+              <strong class="text-black block">Proof B (Moment Generating Functions):</strong>
+              <p class="text-neutral-600">
+                For each $T_i \sim \text{Exp}(\lambda)$ and $u &lt; \lambda$, the MGF is:
+                $$M_{T_i}(u) = \mathbb{E}[e^{u T_i}] = \int_0^\infty \lambda e^{(u - \lambda)t}\,dt = \frac{\lambda}{\lambda - u}$$
+                Since $T_1, \dots, T_k$ are independent, the MGF of their sum $S_k = \sum_{i=1}^k T_i$ is the product:
+                $$M_{S_k}(u) = \prod_{i=1}^k M_{T_i}(u) = \left(\frac{\lambda}{\lambda - u}\right)^k$$
+                By uniqueness of MGFs, $S_k \sim \text{Gamma}(k, \lambda)$ with $\mathbb{E}[S_k] = \frac{k}{\lambda}$ and $\text{Var}(S_k) = \frac{k}{\lambda^2}$.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-neutral-200 py-4 px-6 text-center text-xs text-neutral-500 font-mono bg-white">
+    Stochastic Processes Lab &bull; Homogeneous Poisson Process $\{N(t), t \ge 0\}$ &bull; Exponential &amp; Erlang/Gamma Distributions
+  </footer>
+
+  <!-- Script Logic -->
+  <script>
+    /* -------------------------------------------------------------
+       1. Special Mathematical Functions (Gamma & Incomplete Gamma)
+       ------------------------------------------------------------- */
+    function logGamma(z) {
+      const c = [
+        676.5203681218851,
+        -1259.1392167224028,
+        771.3234287776531,
+        -176.6150291621406,
+        12.507343278686905,
+        -0.13857109526572012,
+        9.984369578019572e-6,
+        1.5056327351493116e-7
+      ];
+      if (z < 0.5) {
+        return Math.log(Math.PI) - Math.log(Math.sin(Math.PI * z)) - logGamma(1 - z);
+      }
+      z -= 1;
+      let x = 0.99999999999980993;
+      for (let i = 0; i < c.length; i++) {
+        x += c[i] / (z + i + 1);
+      }
+      const t = z + 7.5;
+      return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+    }
+
+    // Erlang / Gamma(k, rate=lambda) PDF
+    function erlangPdf(s, k, lambda) {
+      if (s <= 0) return k === 1 ? lambda : 0;
+      const logVal = k * Math.log(lambda) + (k - 1) * Math.log(s) - lambda * s - logGamma(k);
+      return Math.exp(logVal);
+    }
+
+    // Exact Erlang / Gamma(k, rate=lambda) CDF via Poisson tail duality:
+    // F_{S_k}(s) = P(S_k <= s) = 1 - sum_{n=0}^{k-1} (lambda*s)^n e^{-lambda*s} / n!
+    function erlangCdf(s, k, lambda) {
+      if (s <= 0) return 0;
+      const x = lambda * s;
+      let term = Math.exp(-x);
+      let sum = term;
+      for (let n = 1; n < k; n++) {
+        term *= x / n;
+        sum += term;
+      }
+      return Math.max(0, Math.min(1, 1 - sum));
+    }
+
+    // Poisson(mu) PMF
+    function poissonPmf(n, mu) {
+      if (n < 0) return 0;
+      if (mu === 0) return n === 0 ? 1 : 0;
+      const logVal = n * Math.log(mu) - mu - logGamma(n + 1);
+      return Math.exp(logVal);
+    }
+
+    /* -------------------------------------------------------------
+       2. Application State & Monte Carlo Poisson Simulation
+       ------------------------------------------------------------- */
+    let state = {
+      lambda: 2.0,
+      orderK: 4,
+      horizonT: 5.0,
+      pathsM: 2000
+    };
+
+    let simData = null;
+    let interarrivalChart = null;
+    let arrivalChart = null;
+    let countPmfChart = null;
+
+    function sampleExp(lambda) {
+      let u = 0;
+      while (u === 0) u = Math.random();
+      return -Math.log(u) / lambda;
+    }
+
+    function runPoissonSimulation() {
+      const { lambda, orderK, horizonT, pathsM } = state;
+
+      const interarrivals = []; // Pool of interarrival times T_i
+      const kthArrivals = new Float64Array(pathsM); // S_k for each trajectory
+      const countsAtT = new Int32Array(pathsM); // N(T) for each trajectory
+      const sampleTrajectories = []; // Store first 14 paths for step-function visualization
+
+      for (let m = 0; m < pathsM; m++) {
+        let tCurrent = 0.0;
+        let eventIdx = 0;
+        let countInT = 0;
+        const pathArrivals = m < 14 ? [] : null;
+
+        // Simulate until both time horizon T and order k are reached
+        while (tCurrent <= horizonT || eventIdx < orderK) {
+          const dt = sampleExp(lambda);
+          tCurrent += dt;
+          eventIdx++;
+
+          // Collect interarrival times (cap pool at 25,000 for snappy sorting/KS)
+          if (interarrivals.length < 25000) {
+            interarrivals.push(dt);
+          }
+
+          if (eventIdx === orderK) {
+            kthArrivals[m] = tCurrent;
+          }
+
+          if (tCurrent <= horizonT) {
+            countInT++;
+            if (pathArrivals) pathArrivals.push(tCurrent);
+          }
+        }
+
+        countsAtT[m] = countInT;
+        if (pathArrivals) {
+          sampleTrajectories.push(pathArrivals);
+        }
+      }
+
+      simData = {
+        interarrivals,
+        kthArrivals,
+        countsAtT,
+        sampleTrajectories
+      };
+    }
+
+    /* -------------------------------------------------------------
+       3. Statistical Diagnostics (Moments, KS Distance & TV Distance)
+       ------------------------------------------------------------- */
+    function computeSampleStats(arr) {
+      const n = arr.length;
+      if (n === 0) return { mean: 0, variance: 0 };
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += arr[i];
+      const mean = sum / n;
+      let sq = 0;
+      for (let i = 0; i < n; i++) {
+        const d = arr[i] - mean;
+        sq += d * d;
+      }
+      return { mean, variance: sq / Math.max(1, n - 1) };
+    }
+
+    function computeKSDistance(samples, theoCdfFn) {
+      const sorted = Array.from(samples).sort((a, b) => a - b);
+      const n = sorted.length;
+      let dMax = 0;
+      for (let i = 0; i < n; i++) {
+        const fTheo = theoCdfFn(sorted[i]);
+        const fHi = (i + 1) / n;
+        const fLo = i / n;
+        dMax = Math.max(dMax, Math.abs(fHi - fTheo), Math.abs(fTheo - fLo));
+      }
+      return dMax;
+    }
+
+    function updateDiagnosticsUI() {
+      const { lambda, orderK, horizonT, pathsM } = state;
+      const { interarrivals, kthArrivals, countsAtT } = simData;
+
+      document.getElementById("badgeTotalEvents").textContent = `M = ${pathsM} paths`;
+      document.getElementById("titleArrivalStat").innerHTML = `2. $k$-th Arrival $S_{${orderK}} \\sim \\text{Gamma}(${orderK}, \\lambda)$:`;
+      document.getElementById("titleCountStat").innerHTML = `3. Event Count $N(${horizonT.toFixed(1)}) \\sim \\text{Poisson}(\\lambda T)$:`;
+      document.getElementById("arrivalChartHeading").innerHTML = `$k$-th Arrival Time $S_{${orderK}}$`;
+      document.getElementById("badgeLambdaT").textContent = `λT = ${(lambda * horizonT).toFixed(2)}`;
+
+      // 1. Interarrival stats
+      const interStats = computeSampleStats(interarrivals);
+      const theoInterMean = 1.0 / lambda;
+      const theoInterVar = 1.0 / (lambda * lambda);
+      const ksInter = computeKSDistance(interarrivals, (t) => 1 - Math.exp(-lambda * t));
+
+      document.getElementById("ksInterarrival").textContent = `KS D = ${ksInter.toFixed(4)}`;
+      document.getElementById("statInterMean").textContent = `Emp: ${interStats.mean.toFixed(4)} | Theo: ${theoInterMean.toFixed(4)}`;
+      document.getElementById("statInterVar").textContent = `Emp: ${interStats.variance.toFixed(4)} | Theo: ${theoInterVar.toFixed(4)}`;
+
+      // 2. k-th Arrival stats
+      const arrStats = computeSampleStats(kthArrivals);
+      const theoArrMean = orderK / lambda;
+      const theoArrVar = orderK / (lambda * lambda);
+      const ksArr = computeKSDistance(kthArrivals, (s) => erlangCdf(s, orderK, lambda));
+
+      document.getElementById("ksArrival").textContent = `KS D = ${ksArr.toFixed(4)}`;
+      document.getElementById("statArrMean").textContent = `Emp: ${arrStats.mean.toFixed(4)} | Theo: ${theoArrMean.toFixed(4)}`;
+      document.getElementById("statArrVar").textContent = `Emp: ${arrStats.variance.toFixed(4)} | Theo: ${theoArrVar.toFixed(4)}`;
+
+      // 3. Count N(T) stats & Total Variation Distance
+      const countStats = computeSampleStats(countsAtT);
+      const muT = lambda * horizonT;
+      let maxCount = 0;
+      for (let i = 0; i < countsAtT.length; i++) {
+        if (countsAtT[i] > maxCount) maxCount = countsAtT[i];
+      }
+      const upperK = Math.max(maxCount + 2, Math.ceil(muT + 5 * Math.sqrt(muT)));
+      const freq = new Array(upperK + 1).fill(0);
+      for (let i = 0; i < countsAtT.length; i++) {
+        freq[countsAtT[i]]++;
+      }
+      let tvSum = 0;
+      let theoTail = 1.0;
+      for (let n = 0; n <= upperK; n++) {
+        const empP = freq[n] / pathsM;
+        const theoP = poissonPmf(n, muT);
+        tvSum += Math.abs(empP - theoP);
+        theoTail -= theoP;
+      }
+      // Since empirical frequency is 0 for all n > upperK, sum_{n > upperK} |0 - P(n)| = P(N(T) > upperK)
+      tvSum += Math.max(0, theoTail);
+      const tvDist = 0.5 * tvSum;
+
+      document.getElementById("tvCount").textContent = `TV Dist = ${tvDist.toFixed(4)}`;
+      document.getElementById("statCountMean").textContent = `Emp: ${countStats.mean.toFixed(3)} | Theo: ${muT.toFixed(3)}`;
+      document.getElementById("statCountVar").textContent = `Emp: ${countStats.variance.toFixed(3)} | Theo: ${muT.toFixed(3)}`;
+
+      // Insight box
+      const insight = document.getElementById("orderStatNote");
+      insight.innerHTML = `<strong>Equidispersion &amp; Scaling Check:</strong> For $N(${horizonT.toFixed(1)})$, the empirical variance-to-mean ratio (Fano factor) is <strong>${(countStats.variance / Math.max(1e-6, countStats.mean)).toFixed(3)}</strong> (theoretical Poisson value = $1.000$). Meanwhile, $S_{${orderK}}$ has coefficient of variation $\\text{CV}(S_{${orderK}}) = 1/\\sqrt{${orderK}} = ${(1 / Math.sqrt(orderK)).toFixed(3)}$.`;
+
+      renderMathInContainer(document.getElementById("badgeTotalEvents").parentElement.parentElement);
+    }
+
+    /* -------------------------------------------------------------
+       4. Canvas 1: Sample Paths of N(t) & Arrival Ticks
+       ------------------------------------------------------------- */
+    function drawProcessCanvas() {
+      const canvas = document.getElementById("processCanvas");
+      const ctx = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const width = rect.width;
+      const height = rect.height;
+      const pad = { top: 24, right: 24, bottom: 36, left: 46 };
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      const { lambda, horizonT } = state;
+      const paths = simData.sampleTrajectories;
+
+      let maxN = Math.ceil(lambda * horizonT + 2.5 * Math.sqrt(lambda * horizonT) + 2);
+      paths.forEach((arr) => {
+        if (arr.length + 1 > maxN) maxN = arr.length + 1;
+      });
+
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const mapX = (t) => pad.left + (t / horizonT) * plotW;
+      const mapY = (n) => height - pad.bottom - (n / maxN) * plotH;
+
+      // Grid lines
+      ctx.strokeStyle = "#f3f4f6";
+      ctx.lineWidth = 1;
+      const yStep = Math.max(1, Math.ceil(maxN / 6));
+      for (let n = 0; n <= maxN; n += yStep) {
+        const py = mapY(n);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(width - pad.right, py);
+        ctx.stroke();
+
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "10px monospace";
+        ctx.textAlign = "right";
+        ctx.fillText(n.toString(), pad.left - 7, py + 3);
+      }
+
+      const xTicks = 5;
+      for (let i = 0; i <= xTicks; i++) {
+        const tVal = (i / xTicks) * horizonT;
+        const px = mapX(tVal);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, height - pad.bottom);
+        ctx.stroke();
+
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(tVal.toFixed(1), px, height - pad.bottom + 15);
+      }
+
+      // Draw background sample trajectories (indices 1..paths.length-1)
+      for (let idx = 1; idx < paths.length; idx++) {
+        const arrivals = paths[idx];
+        ctx.strokeStyle = "rgba(17, 24, 39, 0.22)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        let prevX = mapX(0);
+        let prevY = mapY(0);
+        ctx.moveTo(prevX, prevY);
+
+        for (let k = 0; k < arrivals.length; k++) {
+          const curX = mapX(arrivals[k]);
+          const nextY = mapY(k + 1);
+          ctx.lineTo(curX, prevY);
+          ctx.lineTo(curX, nextY);
+          prevX = curX;
+          prevY = nextY;
+        }
+        ctx.lineTo(mapX(horizonT), prevY);
+        ctx.stroke();
+      }
+
+      // Theoretical Mean Line E[N(t)] = lambda * t
+      ctx.strokeStyle = "#4b5563";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(mapX(0), mapY(0));
+      ctx.lineTo(mapX(horizonT), mapY(lambda * horizonT));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw Primary Highlighted Trajectory (index 0) with closed/open jump dots and arrival ticks
+      if (paths.length > 0) {
+        const primary = paths[0];
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        let prevY = mapY(0);
+        ctx.moveTo(mapX(0), prevY);
+
+        for (let k = 0; k < primary.length; k++) {
+          const curX = mapX(primary[k]);
+          const nextY = mapY(k + 1);
+          ctx.lineTo(curX, prevY);
+          ctx.lineTo(curX, nextY);
+          prevY = nextY;
+        }
+        ctx.lineTo(mapX(horizonT), prevY);
+        ctx.stroke();
+
+        // Jump circles and arrival event ticks along bottom axis
+        for (let k = 0; k < primary.length; k++) {
+          const curX = mapX(primary[k]);
+          const curY = mapY(k + 1);
+
+          // Closed dot at right-continuous jump (S_{k+1}, k+1)
+          ctx.fillStyle = "#000000";
+          ctx.beginPath();
+          ctx.arc(curX, curY, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Arrival tick mark on bottom timeline
+          ctx.strokeStyle = "#000000";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(curX, height - pad.bottom - 5);
+          ctx.lineTo(curX, height - pad.bottom + 5);
+          ctx.stroke();
+        }
+      }
+
+      // Outer Frame Axes
+      ctx.strokeStyle = "#1f2937";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, height - pad.bottom);
+      ctx.lineTo(width - pad.right, height - pad.bottom);
+      ctx.stroke();
+
+      // Top status summary inside canvas
+      const primaryCount = paths.length > 0 ? paths[0].length : 0;
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        `λ = ${lambda.toFixed(2)}  |  T = ${horizonT.toFixed(1)}  |  E[N(T)] = ${(lambda * horizonT).toFixed(2)}  |  Highlighted N(T) = ${primaryCount}`,
+        pad.left + 8,
+        pad.top + 14
+      );
+
+      document.getElementById("canvasSummaryText").textContent =
+        `Showing ${paths.length} sample paths over [0, ${horizonT.toFixed(1)}] (ticks = arrival epochs S_k of highlighted path)`;
+      document.getElementById("canvasEndTimeText").textContent = `t = ${horizonT.toFixed(1)}`;
+    }
+
+    /* -------------------------------------------------------------
+       5. Charts 2, 3, 4: Interarrival, Arrival & Count Distributions
+       ------------------------------------------------------------- */
+    function buildHistogramComparison(samples, maxBound, numBins, theoPdfFn) {
+      const binWidth = maxBound / numBins;
+      const counts = new Array(numBins).fill(0);
+      let validTotal = 0;
+
+      for (let i = 0; i < samples.length; i++) {
+        const v = samples[i];
+        validTotal++;
+        if (v >= 0 && v < maxBound) {
+          const idx = Math.min(numBins - 1, Math.floor(v / binWidth));
+          counts[idx]++;
+        }
+      }
+
+      const labels = [];
+      const empDens = [];
+      const theoDens = [];
+
+      for (let b = 0; b < numBins; b++) {
+        const mid = (b + 0.5) * binWidth;
+        labels.push(mid.toFixed(2));
+        empDens.push(validTotal > 0 ? counts[b] / (validTotal * binWidth) : 0);
+        theoDens.push(theoPdfFn(mid));
+      }
+
+      return { labels, empDens, theoDens };
+    }
+
+    function updateDistributionCharts() {
+      const { lambda, orderK, horizonT, pathsM } = state;
+      const { interarrivals, kthArrivals, countsAtT } = simData;
+
+      // 1. Interarrival Times Histogram vs Exponential(lambda)
+      const maxInter = 5.0 / lambda;
+      const interHist = buildHistogramComparison(
+        interarrivals,
+        maxInter,
+        24,
+        (t) => lambda * Math.exp(-lambda * t)
+      );
+
+      if (interarrivalChart) interarrivalChart.destroy();
+      interarrivalChart = new Chart(document.getElementById("interarrivalChart").getContext("2d"), {
+        data: {
+          labels: interHist.labels,
+          datasets: [
+            {
+              type: "bar",
+              label: "Empirical T_i",
+              data: interHist.empDens,
+              backgroundColor: "rgba(17, 24, 39, 0.16)",
+              borderColor: "#111827",
+              borderWidth: 1,
+              barPercentage: 0.96,
+              categoryPercentage: 0.96,
+              order: 2
+            },
+            {
+              type: "line",
+              label: `Exp(λ = ${lambda.toFixed(2)}) PDF`,
+              data: interHist.theoDens,
+              borderColor: "#000000",
+              backgroundColor: "#000000",
+              borderWidth: 2.0,
+              pointRadius: 0,
+              tension: 0.25,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: {
+              grid: { color: "#f3f4f6" },
+              ticks: { color: "#4b5563", font: { family: "monospace", size: 9 }, maxTicksLimit: 7 }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: "#f3f4f6" },
+              ticks: { color: "#4b5563", font: { family: "monospace", size: 9 } }
+            }
+          },
+          plugins: {
+            legend: { labels: { color: "#111827", font: { family: "monospace", size: 9 } } }
+          }
+        }
+      });
+
+      // 2. k-th Arrival Time Histogram vs Gamma(k, lambda)
+      const meanSk = orderK / lambda;
+      const sdSk = Math.sqrt(orderK) / lambda;
+      const maxArr = meanSk + 4.2 * sdSk;
+      const arrHist = buildHistogramComparison(
+        kthArrivals,
+        maxArr,
+        24,
+        (s) => erlangPdf(s, orderK, lambda)
+      );
+
+      if (arrivalChart) arrivalChart.destroy();
+      arrivalChart = new Chart(document.getElementById("arrivalChart").getContext("2d"), {
+        data: {
+          labels: arrHist.labels,
+          datasets: [
+            {
+              type: "bar",
+              label: `Empirical S_${orderK}`,
+              data: arrHist.empDens,
+              backgroundColor: "rgba(17, 24, 39, 0.16)",
+              borderColor: "#111827",
+              borderWidth: 1,
+              barPercentage: 0.96,
+              categoryPercentage: 0.96,
+              order: 2
+            },
+            {
+              type: "line",
+              label: `Gamma(${orderK}, ${lambda.toFixed(2)}) PDF`,
+              data: arrHist.theoDens,
+              borderColor: "#000000",
+              backgroundColor: "#000000",
+              borderWidth: 2.0,
+              pointRadius: 0,
+              tension: 0.25,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: {
+              grid: { color: "#f3f4f6" },
+              ticks: { color: "#4b5563", font: { family: "monospace", size: 9 }, maxTicksLimit: 7 }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: "#f3f4f6" },
+              ticks: { color: "#4b5563", font: { family: "monospace", size: 9 } }
+            }
+          },
+          plugins: {
+            legend: { labels: { color: "#111827", font: { family: "monospace", size: 9 } } }
+          }
+        }
+      });
+
+      // 3. Counting Process N(T) Empirical PMF vs Poisson(lambda * T)
+      const muT = lambda * horizonT;
+      const kMin = Math.max(0, Math.floor(muT - 4.0 * Math.sqrt(muT)));
+      const kMax = Math.ceil(muT + 4.2 * Math.sqrt(muT));
+
+      const countFreqMap = new Map();
+      for (let i = 0; i < countsAtT.length; i++) {
+        const c = countsAtT[i];
+        countFreqMap.set(c, (countFreqMap.get(c) || 0) + 1);
+      }
+
+      const pmfLabels = [];
+      const empPmfData = [];
+      const theoPmfData = [];
+      for (let n = kMin; n <= kMax; n++) {
+        pmfLabels.push(n.toString());
+        empPmfData.push((countFreqMap.get(n) || 0) / pathsM);
+        theoPmfData.push(poissonPmf(n, muT));
+      }
+
+      if (countPmfChart) countPmfChart.destroy();
+      countPmfChart = new Chart(document.getElementById("countPmfChart").getContext("2d"), {
+        data: {
+          labels: pmfLabels,
+          datasets: [
+            {
+              type: "bar",
+              label: `Empirical P̂(N(${horizonT.toFixed(1)}) = n)`,
+              data: empPmfData,
+              backgroundColor: "rgba(17, 24, 39, 0.18)",
+              borderColor: "#111827",
+              borderWidth: 1,
+              borderRadius: 2,
+              order: 2
+            },
+            {
+              type: "line",
+              label: `Theoretical Poisson(λT = ${muT.toFixed(2)}) PMF`,
+              data: theoPmfData,
+              borderColor: "#000000",
+              backgroundColor: "#000000",
+              borderWidth: 2.0,
+              pointRadius: 3.5,
+              tension: 0.15,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: {
+              grid: { color: "#f3f4f6" },
+              title: {
+                display: true,
+                text: `Number of Arrivals n in [0, ${horizonT.toFixed(1)}]`,
+                color: "#4b5563",
+                font: { family: "monospace", size: 10 }
+              },
+              ticks: { color: "#4b5563", font: { family: "monospace", size: 10 } }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: "#f3f4f6" },
+              title: {
+                display: true,
+                text: "Probability Mass",
+                color: "#4b5563",
+                font: { family: "monospace", size: 10 }
+              },
+              ticks: { color: "#4b5563", font: { family: "monospace", size: 10 } }
+            }
+          },
+          plugins: {
+            legend: { labels: { color: "#111827", font: { family: "monospace", size: 10 } } }
+          }
+        }
+      });
+    }
+
+    /* -------------------------------------------------------------
+       6. Pipeline & Interactive Controls
+       ------------------------------------------------------------- */
+    function fullSimulateAndRender() {
+      runPoissonSimulation();
+      updateDiagnosticsUI();
+      drawProcessCanvas();
+      updateDistributionCharts();
+    }
+
+    document.getElementById("sliderLambda").addEventListener("input", (e) => {
+      state.lambda = parseFloat(e.target.value);
+      document.getElementById("labelLambda").textContent = state.lambda.toFixed(2);
+      fullSimulateAndRender();
+    });
+
+    document.getElementById("sliderOrderK").addEventListener("input", (e) => {
+      state.orderK = parseInt(e.target.value, 10);
+      document.getElementById("labelOrderK").textContent = `k = ${state.orderK}`;
+      fullSimulateAndRender();
+    });
+
+    document.getElementById("sliderHorizonT").addEventListener("input", (e) => {
+      state.horizonT = parseFloat(e.target.value);
+      document.getElementById("labelHorizonT").textContent = `T = ${state.horizonT.toFixed(1)}`;
+      fullSimulateAndRender();
+    });
+
+    document.getElementById("sliderPathsM").addEventListener("input", (e) => {
+      state.pathsM = parseInt(e.target.value, 10);
+      document.getElementById("labelPathsM").textContent = state.pathsM;
+      fullSimulateAndRender();
+    });
+
+    document.getElementById("btnResimulate").addEventListener("click", () => {
+      fullSimulateAndRender();
+    });
+
+    window.addEventListener("resize", () => {
+      if (simData) drawProcessCanvas();
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      fullSimulateAndRender();
+      renderAllMath();
+    });
+  </script>
+</body>
+</html>
