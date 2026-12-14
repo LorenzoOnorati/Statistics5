@@ -276,6 +276,26 @@
       </div>
 
     </div>
+      <!-- VISTA DENTRO HW10 -->
+    <div id="view-homework8" class="hidden space-y-4">
+     
+       <a 
+        href="./geometric_brownian_motion_and_ou_process.html"
+        class="block bg-white rounded-xl border border-slate-200 hover:border-indigo-400 p-6 shadow-xs hover:shadow-md transition-all duration-200 group"
+      >
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">
+             Geometric Brownian Motion and OU Process
+            </h2>
+          
+          </div>
+          <svg class="w-5 h-5 text-slate-300 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </div>
+      </a>
+    </div>
       <!-- VISTA DENTRO HW9 -->
     <div id="view-homework9" class="hidden space-y-4">
       <a 
@@ -468,7 +488,8 @@
     function renderView() {
       const hash = window.location.hash;
       const rootEl = document.getElementById('view-root');
-       const hw9El = document.getElementById('view-homework9');
+      const hw10El = document.getElementById('view-homework10');
+      const hw9El = document.getElementById('view-homework9');
       const hw8El = document.getElementById('view-homework8');
       const hw7El = document.getElementById('view-homework7');
       const hw4El = document.getElementById('view-homework4');
@@ -490,6 +511,8 @@
       bFolder.classList.remove('flex');
       bFolder.classList.add('hidden');
       badge.classList.add('hidden');
+       hw9El.classList.add('hidden');
+       hw10El.classList.add('hidden');
  if (hash === '#homework7') {
         hw7El.classList.remove('hidden');
         bFolder.classList.remove('hidden');
@@ -552,7 +575,20 @@
         `;
         badge.innerText = '1 exercise';
         badge.classList.remove('hidden');
-      } else if (hash === '#homework8') {
+      } 
+      else if (hash === '#homework10') {
+        hw10El.classList.remove('hidden');
+        bFolder.classList.remove('hidden');
+        bFolder.classList.add('flex');
+        bCurrent.innerHTML = `
+          <svg class="w-4 h-4 text-amber-500 fill-current" viewBox="0 0 20 20">
+            <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path>
+          </svg>
+          homework10
+        `;
+        badge.innerText = '1 exercise';
+        badge.classList.remove('hidden');}
+      else if (hash === '#homework8') {
         hw8El.classList.remove('hidden');
         bFolder.classList.remove('hidden');
         bFolder.classList.add('flex');
